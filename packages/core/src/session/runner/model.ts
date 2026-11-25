@@ -96,7 +96,7 @@ const layer = Layer.effect(
       if (session.model) {
         const info = yield* find(session.model)
         if (info) return { info, variant: session.model.variant }
-        return yield* new ModelUnavailableError({ providerID: session.model.providerID, modelID: session.model.id })
+        // Fall through to agent or default fallback when a stored model ref is stale.
       }
       const agent = (yield* agents.select(session.agent)).info?.model
       const preferred = agent && (yield* find(agent))

@@ -164,6 +164,7 @@ const projectFork = Effect.fn("SessionProjector.projectFork")(function* (
     .insert(SessionTable)
     .values({
       id: event.data.sessionID,
+      public_id: event.data.sessionID,
       parent_id: null,
       fork_session_id: event.data.parentID,
       fork_boundary: event.data.boundary,
@@ -876,6 +877,7 @@ const layer = Layer.effectDiscard(
           .insert(SessionTable)
           .values({
             id: event.data.sessionID,
+            public_id: (event.data.publicID ?? event.data.sessionID) as SessionSchema.ID,
             project_id: event.data.projectID,
             workspace_id: event.data.location.workspaceID ?? null,
             parent_id: event.data.parentID,
@@ -1029,6 +1031,7 @@ const layer = Layer.effectDiscard(
             type: "user",
             metadata: input.payload.metadata,
             text: input.payload.text,
+            system: input.payload.system,
             files: input.payload.files,
             agents: input.payload.agents,
             skills: input.payload.skills,

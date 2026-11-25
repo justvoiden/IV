@@ -1,5 +1,10 @@
+import { Bus } from "@opencode/core/bus"
+import { Database } from "@opencode/core/database/database"
+import { KeyedMutex } from "@opencode/core/effect/keyed-mutex"
 import { Instance } from "@opencode/core/instance/service"
 import { Session } from "@opencode/core/session"
+import { SessionFreeLimitRepair } from "@opencode/core/session/free-limit-repair"
+import { SessionEvent } from "@opencode/schema/session-event"
 import { SessionStats } from "@opencode/core/session/stats"
 import { SessionTitle } from "@opencode/core/session/title"
 import { SessionTransfer } from "@opencode/core/session/transfer"
@@ -11,6 +16,7 @@ import { HttpApiBuilder, HttpApiSchema } from "effect/http-api"
 import { SessionMediaMessageResponse } from "@opencode/protocol/groups/message"
 import { SessionMediaInboxResponse } from "@opencode/protocol/groups/session"
 import { Api } from "../api"
+import { executeCustomCommand, isCustomCommand } from "../custom-commands"
 import { wantsMediaRefs } from "../media-uri"
 import {
   ConflictError,
@@ -24,7 +30,9 @@ import {
   MessageNotFoundError,
   ServiceUnavailableError,
   SessionBusyError,
+  SessionNotFoundError,
   SkillNotFoundError,
+  UnknownError,
 } from "@opencode/protocol/errors"
 import { AbsolutePath } from "@opencode/core/schema"
 import { locationErrors } from "../location"
@@ -40,6 +48,7 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
     const transfer = yield* SessionTransfer.Service
     const instructions = yield* InstructionEntry.Service
     const instances = yield* Instance.Service
+    const reviveLocks = KeyedMutex.makeUnsafe<string>()
     const requireSession = (sessionID: Session.ID) =>
       session.get(sessionID).pipe(Effect.catchTag("Session.NotFoundError", missingSession))
     const requireOwnedForm = Effect.fnUntraced(function* (sessionID: Form.Info["sessionID"], formID: Form.ID) {
@@ -174,6 +183,61 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
         }),
       )
       .handle(
+        "session.health",
+        Effect.fn(function* (ctx) {
+          const { db } = yield* Database.Service
+          const result = yield* SessionFreeLimitRepair.health(db, ctx.params.sessionID).pipe(
+            Effect.mapError((error) => new UnknownError({ message: String(error) })),
+          )
+          if (!result) {
+            return yield* new SessionNotFoundError({
+              sessionID: ctx.params.sessionID,
+              message: `Session not found: ${ctx.params.sessionID}`,
+            })
+          }
+          return result
+        }),
+      )
+      .handle(
+        "session.revive",
+        Effect.fn("server.session.revive")(function* (ctx) {
+          const { db } = yield* Database.Service
+          const bus = yield* Bus.Service
+          const sessionID = ctx.params.sessionID
+          const initial = yield* requireSession(sessionID)
+          const lockKey = initial.publicID ?? initial.id
+          const revived = yield* reviveLocks.withLock(lockKey)(
+            Effect.gen(function* () {
+              // Re-read inside the lock in case a concurrent revive already re-id'd this session.
+              const current = yield* session
+                .get(sessionID)
+                .pipe(Effect.catchTag("Session.NotFoundError", () => Effect.succeed(undefined)))
+              const activeID = current?.id ?? initial.id
+              // Fully stop any active runner before rewriting session_v2.id so in-flight writes cannot hit FK errors.
+              yield* session.interrupt(activeID).pipe(Effect.ignore)
+              yield* session.wait(activeID).pipe(Effect.ignore)
+              return yield* SessionFreeLimitRepair.reviveSession(db, activeID).pipe(
+                Effect.mapError((error) => new UnknownError({ message: String(error) })),
+              )
+            }),
+          )
+          if (!revived) {
+            return yield* new SessionNotFoundError({
+              sessionID,
+              message: `Session not found: ${sessionID}`,
+            })
+          }
+          yield* bus
+            .publish(SessionEvent.Revived, {
+              sessionID: revived.sessionID,
+              oldID: revived.oldID,
+              publicID: revived.publicID,
+            })
+            .pipe(Effect.catch(() => Effect.void))
+          return revived
+        }),
+      )
+      .handle(
         "session.view",
         Effect.fn(function* (ctx) {
           yield* session
@@ -295,6 +359,7 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
                 sessionID: ctx.params.sessionID,
                 id: ctx.payload.id,
                 text: ctx.payload.text,
+                system: ctx.payload.system,
                 files: ctx.payload.files,
                 agents: ctx.payload.agents,
                 skills: ctx.payload.skills,
@@ -326,6 +391,24 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
       .handle(
         "session.command",
         Effect.fn(function* (ctx) {
+          if (isCustomCommand(ctx.payload.name)) {
+            const { db } = yield* Database.Service
+            yield* executeCustomCommand({
+              name: ctx.payload.name,
+              args: ctx.payload.text ?? "",
+              sessionID: ctx.params.sessionID,
+              db,
+            }).pipe(
+              Effect.mapError(
+                (error) =>
+                  new CommandExecutionError({
+                    command: ctx.payload.name,
+                    message: error.message,
+                  }),
+              ),
+            )
+            return HttpApiSchema.NoContent.make()
+          }
           yield* session
             .command({
               sessionID: ctx.params.sessionID,

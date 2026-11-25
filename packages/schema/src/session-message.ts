@@ -78,6 +78,7 @@ export const User = Schema.Struct({
   ...Base,
   /** Read by the session search index's SQL (`packages/core/src/session/search-index.ts`); a rename needs its `Version` bumped. */
   text: Prompt.fields.text,
+  system: Prompt.fields.system,
   files: Prompt.fields.files,
   agents: Prompt.fields.agents,
   skills: Prompt.fields.skills,

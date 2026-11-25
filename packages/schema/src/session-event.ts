@@ -41,6 +41,8 @@ export const Created = Event.durable({
   ...options,
   schema: {
     ...Base,
+    /** Stable address that survives a free-limit re-id. Children inherit their parent's. */
+    publicID: Schema.String.pipe(optional),
     projectID: Project.ID,
     location: Location.Ref,
     subpath: RelativePath.pipe(optional),
@@ -56,6 +58,18 @@ export const Created = Event.durable({
   },
 })
 export type Created = typeof Created.Type
+
+/** A poisoned Session was repaired in place: its id changed, its history did not. */
+export const Revived = Event.durable({
+  type: "session.revived",
+  ...options,
+  schema: {
+    ...Base,
+    oldID: SessionID,
+    publicID: Schema.String,
+  },
+})
+export type Revived = typeof Revived.Type
 
 export const AgentSelected = Event.durable({
   type: "session.agent.selected",
@@ -664,6 +678,7 @@ export namespace RevertEvent {
 
 export const Definitions = Event.inventory(
   Created,
+  Revived,
   AgentSelected,
   ModelSelected,
   Moved,

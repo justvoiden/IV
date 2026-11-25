@@ -24,6 +24,7 @@ const RESIZABLE_IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/gif", "
 
 export type Input = {
   text: string
+  system?: PromptInput.Prompt["system"]
   files?: PromptInput.Prompt["files"]
   agents?: PromptInput.Prompt["agents"]
   skills?: PromptInput.Prompt["skills"]
@@ -81,6 +82,7 @@ export const prepare = Effect.fn("SessionPrompt.prepare")(function* (request: {
     type: "user",
     payload: SessionInbox.UserPayload.make({
       text: input.text,
+      system: request.input.system,
       agents: input.agents,
       files,
       skills: selected?.length ? selected : undefined,

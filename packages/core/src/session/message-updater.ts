@@ -87,6 +87,7 @@ export function update(adapter: Adapter, event: SessionEvent.DurableEvent) {
     Match.type<SessionEvent.DurableEvent>(),
     Match.discriminatorsExhaustive("type")({
       "session.created": () => Effect.void,
+      "session.revived": () => Effect.void,
       "session.viewed": () => Effect.void,
       "session.archived": () => Effect.void,
       "session.unarchived": () => Effect.void,
@@ -288,7 +289,9 @@ export function update(adapter: Adapter, event: SessionEvent.DurableEvent) {
           draft.finish = event.data.finish ?? "error"
           draft.rawFinish = event.data.rawFinish
           draft.native = castDraft(event.data.native)
-          draft.error = castDraft(event.data.error)
+          // A free limit is transient: egress rotation and session-id repair recover it.
+          if ((event.data.error as { type?: string }).type !== "provider.free-limit")
+            draft.error = castDraft(event.data.error)
           draft.retry = undefined
           if (event.data.cost !== undefined && event.data.tokens !== undefined) {
             draft.cost = event.data.cost

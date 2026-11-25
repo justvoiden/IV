@@ -29,6 +29,8 @@ export const SessionTable = sqliteTable(
   "session_v2",
   {
     id: text().$type<SessionSchema.ID>().primaryKey(),
+    /** Stable external address; left alone when `id` is re-minted by recovery. */
+    public_id: text().$type<SessionSchema.ID>(),
     project_id: text()
       .$type<Project.ID>()
       .notNull()
@@ -75,6 +77,7 @@ export const SessionTable = sqliteTable(
   },
   (table) => [
     index("session_v2_project_idx").on(table.project_id),
+    uniqueIndex("session_v2_public_id_idx").on(table.public_id),
     index("session_v2_workspace_idx").on(table.workspace_id),
     index("session_v2_parent_idx").on(table.parent_id),
     index("session_v2_time_suspended_idx")

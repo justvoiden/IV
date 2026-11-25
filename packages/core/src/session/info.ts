@@ -13,6 +13,7 @@ const decodeRevert = Schema.decodeUnknownSync(PersistedRevert)
 export function fromRow(row: typeof SessionTable.$inferSelect): SessionSchema.Info {
   return SessionSchema.Info.make({
     id: row.id,
+    publicID: row.public_id ?? undefined,
     projectID: row.project_id,
     title: row.title ?? undefined,
     parentID: row.parent_id ?? undefined,

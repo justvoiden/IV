@@ -146,6 +146,7 @@ const promotedFromMessage = Effect.fn("SessionInbox.promotedFromMessage")(functi
       type: "user",
       payload: UserPayload.make({
         text: message.text,
+        system: message.system,
         files: message.files,
         agents: message.agents,
         skills: message.skills,

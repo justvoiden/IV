@@ -31,6 +31,8 @@ export type ForkBoundary = SessionFork.Boundary
 export interface Info extends Schema.Schema.Type<typeof Info> {}
 export const Info = Schema.Struct({
   id: ID,
+  /** Stable address that survives a free-limit re-id. Plain string so legacy ids remain readable. */
+  publicID: Schema.String.pipe(optional),
   parentID: ID.pipe(optional),
   fork: Schema.Struct({
     sessionID: ID,

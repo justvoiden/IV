@@ -286,6 +286,45 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
       ),
     )
     .add(
+      HttpApiEndpoint.get("session.health", "/api/experimental/session/:sessionID/health", {
+        params: { sessionID: Session.ID },
+        success: Schema.Struct({
+          poisoned: Schema.Boolean,
+          staleModel: Schema.Boolean,
+          claimed: Schema.Boolean,
+        }),
+        error: [SessionNotFoundError, UnknownError],
+      }).annotateMerge(
+        OpenApi.annotations({
+          identifier: "session.health",
+          summary: "Check whether a session needs recovery",
+          description:
+            "Report a stored free-limit refusal, a stale model reference or a stranded execution claim without changing anything.",
+        }),
+      ),
+    )
+    .add(
+      HttpApiEndpoint.post("session.revive", "/api/experimental/session/:sessionID/revive", {
+        params: { sessionID: Session.ID },
+        success: Schema.Struct({
+          sessionID: Session.ID,
+          oldID: Session.ID,
+          publicID: Schema.String,
+          refusals: Schema.Number,
+          messages: Schema.Number,
+          refs: Schema.Number,
+        }),
+        error: [SessionNotFoundError, UnknownError],
+      }).annotateMerge(
+        OpenApi.annotations({
+          identifier: "session.revive",
+          summary: "Revive a free-limit poisoned session",
+          description:
+            "Drop the stored free-limit refusal, clear the stranded model ref and execution claim, and mint a current canonical session id while keeping every message.",
+        }),
+      ),
+    )
+    .add(
       HttpApiEndpoint.delete("session.remove", "/api/session/:sessionID", {
         params: { sessionID: Session.ID },
         success: HttpApiSchema.NoContent,
