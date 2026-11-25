@@ -19,8 +19,12 @@ export function make(input: Partial<Info> = {}): Info {
   }
 }
 
+// Ivy versions itself independently, but upstream services (OpenCode Console and free-tier API)
+// parse this header as an OpenCode release version, so report the upstream base release.
+export const BASE_VERSION = "2.4.1"
+
 export function useragent(app: Info) {
-  return `opencode/${app.channel}/${app.version}/${app.name}`
+  return `opencode/${app.channel}/${BASE_VERSION}/${app.name}`
 }
 
 export const layer = (input?: Partial<Info>) => Layer.succeed(Service, make(input))

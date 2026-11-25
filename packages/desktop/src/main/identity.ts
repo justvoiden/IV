@@ -3,17 +3,17 @@ import path from "node:path"
 export type Channel = "local" | "dev" | "beta" | "prod"
 
 const appNames: Record<Channel, string> = {
-  local: "OpenCode Dev",
-  dev: "OpenCode Dev",
-  beta: "OpenCode Beta",
-  prod: "OpenCode",
+  local: "IV Dev",
+  dev: "IV Dev",
+  beta: "IV Beta",
+  prod: "IV",
 }
 
 const appIDs: Record<Channel, string> = {
   local: "ai.opencode.desktop.dev",
   dev: "ai.opencode.desktop.dev",
   beta: "ai.opencode.desktop.beta",
-  prod: "ai.opencode.desktop",
+  prod: "rocks.iii.desktop",
 }
 
 // Unpackaged dev runs keep the dev profile directory (`appID`), but use a separate Windows

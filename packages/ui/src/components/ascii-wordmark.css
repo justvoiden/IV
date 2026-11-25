@@ -1,0 +1,14 @@
+[data-component="ascii-wordmark"] {
+  margin: 0 auto;
+  width: max-content;
+  max-width: 100%;
+  user-select: none;
+  font-family: var(--v2-font-family-code);
+  font-size: inherit;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: pre;
+  text-align: left;
+  color: currentColor;
+}

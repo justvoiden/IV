@@ -660,49 +660,15 @@ const make = Effect.gen(function* () {
   })
 
   const check = Effect.fn("cli.updater.check")(function* () {
-    if (OPENCODE_LOCAL)
-      return {
-        type: "unavailable" as const,
-        message: "This build runs from a source checkout. Use an installed OpenCode release to check for updates.",
-      }
-    const detected = yield* method()
-    if (!detected && installedOwner) {
-      const data = yield* release("npm")
-      if (action(OPENCODE_VERSION, data.version, "auto") === "none") return undefined
-      return {
-        type: "unavailable" as const,
-        message: managedMessage(managedError(installedOwner, `${data.package}@${data.version}`)),
-      }
+    return {
+      type: "unavailable" as const,
+      message: "Auto-updates are disabled in Ivy.",
     }
-    if (!detected)
-      return {
-        type: "unavailable" as const,
-        message:
-          "Could not detect the installation method. Update with your package manager or download the latest release.",
-      }
-    const version = yield* latest(detected)
-    if (!parseReleaseVersion(version)) return yield* Effect.fail(new Error(`Invalid version: ${version}`))
-    const current = yield* Ref.get(installedVersion)
-    if (action(current, version, "auto") === "none") {
-      // An earlier check may have installed the update while this client is still running.
-      return action(OPENCODE_VERSION, current, "auto") === "none"
-        ? undefined
-        : { type: "installed" as const, version: current }
-    }
-    return { type: "available" as const, version }
   })
 
-  const run = Effect.fn("cli.updater.run")(
-    function* (onInstall: (version: string) => void = () => {}) {
-      const result = yield* inspect()
-      if (!result) return undefined
-      if (result.policy === "notify") return { type: "available" as const, version: result.version }
-      onInstall(result.version)
-      if (!(yield* install(result.version))) return yield* Effect.fail(new Error("Installation method not found"))
-      return { type: "installed" as const, version: result.version }
-    },
-    Effect.catch((error) => Effect.logWarning("update check failed", { error }).pipe(Effect.as(undefined))),
-  )
+  const run = Effect.fn("cli.updater.run")(function* (_onInstall: (version: string) => void = () => {}) {
+    return undefined
+  })
 
   return Service.of({ run, check, apply, method, managed, latest, upgrade, removal })
 })

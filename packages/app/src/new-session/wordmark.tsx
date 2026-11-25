@@ -1,3 +1,4 @@
+import { AsciiWordmark } from "@opencode/ui/ascii-wordmark"
 import { Logo } from "@opencode/ui/logo"
 import { prefersReducedMotion } from "@opencode/ui/motion"
 import { type Accessor, createEffect, For, onCleanup, onMount, Show } from "solid-js"
@@ -175,9 +176,10 @@ export function NewSessionWordmark(props: {
           props.ref(el)
         }}
         data-slot="wordmark-box"
-        class="relative mx-auto aspect-[234/42] w-4/5"
+        class="relative mx-auto w-4/5"
       >
-        <Show when={lodger}>
+        <AsciiWordmark class="wordmark-ascii" />
+        <Show when={false && lodger}>
           <WordmarkLodger
             box={box}
             sound={props.sound ?? (() => false)}

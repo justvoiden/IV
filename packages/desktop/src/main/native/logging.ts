@@ -1,7 +1,7 @@
 export * as DesktopLogging from "./logging"
 
 import log from "electron-log/main.js"
-import { app, crashReporter, netLog, shell } from "electron"
+import { app, netLog, shell } from "electron"
 import {
   Cause,
   Context,
@@ -252,16 +252,9 @@ function initLogging(fs: FileSystem.FileSystem, path: Path.Path) {
   })
 }
 
-function initCrashReporter(fs: FileSystem.FileSystem, path: Path.Path) {
-  return Effect.gen(function* () {
-    const dir = path.join(app.getPath("userData"), "Crashpad")
-    yield* fs.makeDirectory(dir, { recursive: true })
-    yield* Effect.sync(() => {
-      app.setPath("crashDumps", dir)
-      crashReporter.start({ uploadToServer: false, compress: true })
-    })
-    yield* scoped("crash", Effect.logInfo("crash reporter started", { path: dir }))
-  })
+function initCrashReporter(_fs: FileSystem.FileSystem, _path: Path.Path) {
+  // Crashpad / crash reporting stripped in Ivy.
+  return Effect.void
 }
 
 function writeDebugArchive(fs: FileSystem.FileSystem, path: Path.Path, netLogPath: string | undefined) {

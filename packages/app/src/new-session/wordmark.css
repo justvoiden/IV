@@ -6,6 +6,11 @@
   --lodger-eye: var(--v2-icon-icon-base);
   --lodger-crack: color-mix(in srgb, var(--v2-icon-icon-base) 55%, var(--v2-background-bg-base));
 
+  .wordmark-ascii {
+    font-size: 9px;
+    color: var(--icon-base);
+  }
+
   .wordmark-shimmer {
     --icon-base: white;
     --icon-strong-base: white;

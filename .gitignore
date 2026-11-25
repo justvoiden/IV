@@ -38,3 +38,14 @@ tsconfig.tsbuildinfo
 
 # Legal drafts pending review are kept outside the repository; never copy them in.
 legal-drafts-private/
+
+# Ivy bundled binary assets and local caches (fetched by network-dependencies / build scripts)
+packages/desktop/resources/network/
+packages/desktop/resources/opencode-cli.exe
+packages/desktop/resources/opencode-cli
+packages/desktop/resources/opencode-cli.version
+packages/cli/.bun-cache/
+packages/cli/dist/
+packages/desktop/dist/
+packages/desktop/dist-stage-app/
+dist/

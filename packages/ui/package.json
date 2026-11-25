@@ -37,6 +37,7 @@
     "./package.json": "./package.json",
     "./accordion": "./src/data-display/accordion/accordion.tsx",
     "./activity-ring": "./src/feedback/activity-ring/activity-ring.tsx",
+    "./ascii-wordmark": "./src/components/ascii-wordmark.tsx",
     "./avatar": "./src/data-display/avatar/avatar.tsx",
     "./badge": "./src/data-display/badge/badge.tsx",
     "./button": "./src/actions/button/button.tsx",

@@ -16,6 +16,8 @@ import { Schema } from "effect"
 import { Composer } from "@/composer/composer"
 import { ComposerDropzone } from "@/composer/dropzone"
 import type { ComposerModel } from "@/composer/model"
+import { SessionComposerLane } from "@/session/composer/composer-lane"
+import { SessionEgressPill } from "@/session/composer/egress-pill"
 import {
   PromptProjectAddButton,
   type PromptProject,
@@ -112,6 +114,9 @@ export function NewSessionView(props: {
             <div class="mt-8 flex flex-col gap-3">
               <div data-slot="new-session-composer" class="flex flex-col gap-1">
                 <div class="relative z-10">
+                  <SessionComposerLane>
+                    <SessionEgressPill />
+                  </SessionComposerLane>
                   <Composer model={props.composer} />
                 </div>
                 <Show when={props.project.selected()}>
