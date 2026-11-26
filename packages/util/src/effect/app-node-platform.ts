@@ -4,22 +4,26 @@ import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import * as NodePath from "@effect/platform-node/NodePath"
 import { Effect, FileSystem, Layer, Path } from "effect"
 import { FetchHttpClient, HttpClient } from "effect/http"
+import { sharedEgress } from "../egress.js"
 import { makeGlobalNode } from "./app-node.js"
 
 export const filesystem = makeGlobalNode({ service: FileSystem.FileSystem, layer: NodeFileSystem.layer, deps: [] })
 export const path = makeGlobalNode({ service: Path.Path, layer: NodePath.layer, deps: [] })
+export const egress = () => sharedEgress()
 // `RequestInfo | URL`, spelled out because not every runtime declares `RequestInfo` globally.
 export type Fetch = (input: Request | string | URL, init?: RequestInit) => Promise<Response>
 /**
  * The fetch behind `httpClient`, AI SDK providers and remote MCP servers: `fetch` when given, so an embedder can route requests through
- * e.g. a Service Binding, otherwise the `FetchHttpClient.Fetch` in scope when the graph is built.
+ * e.g. a Service Binding, otherwise the `FetchHttpClient.Fetch` in scope when the graph is built, wrapped in `sharedEgress()`.
  */
 export const fetchLayer = (fetch?: Fetch) =>
   Layer.effect(
     FetchHttpClient.Fetch,
     Effect.gen(function* () {
       // Bun's `typeof fetch` adds `preconnect`, which nothing here calls.
-      return fetch ? (fetch as typeof globalThis.fetch) : yield* FetchHttpClient.Fetch
+      const base = fetch ?? ((yield* FetchHttpClient.Fetch) as Fetch)
+      if (fetch) return base as typeof globalThis.fetch
+      return egress().fetch(base) as typeof globalThis.fetch
     }),
   )
 export const httpFetch = makeGlobalNode({ service: FetchHttpClient.Fetch, layer: fetchLayer(), deps: [] })

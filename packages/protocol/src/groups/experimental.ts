@@ -1,6 +1,7 @@
 import { ArtifactEndpoints } from "./artifact.js"
 import { BlobGetEndpoint } from "./blob.js"
 import { AutomationEndpoints } from "./automation.js"
+import { EgressEndpoints } from "./egress.js"
 import { JobEndpoints } from "./job.js"
 import { MachineEndpoints } from "./machine.js"
 import { MediaGetEndpoint } from "./media.js"
@@ -12,6 +13,7 @@ export const ExperimentalGroup = PersistentPtyGroup.add(
   BlobGetEndpoint,
   ...AutomationEndpoints,
   ...ArtifactEndpoints,
+  ...EgressEndpoints,
   ...JobEndpoints,
   ...MachineEndpoints,
 )

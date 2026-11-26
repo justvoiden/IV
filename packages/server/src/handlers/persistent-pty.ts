@@ -20,6 +20,7 @@ import { CorsConfig, isAllowedRequestOrigin } from "../cors"
 import { makeArtifact } from "./artifact"
 import { makeBlobGet } from "./blob"
 import { makeAutomation } from "./automation"
+import { makeEgress } from "./egress"
 import { makeJob } from "./job"
 import { makeMachine, makeMachineLink } from "./machine"
 import { makeMediaGet } from "./media"
@@ -35,12 +36,24 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
     const mediaGet = yield* makeMediaGet
     const blobGet = yield* makeBlobGet
     const automation = yield* makeAutomation
+    const egress = yield* makeEgress
     const machine = yield* makeMachine
     const machineLink = yield* makeMachineLink
 
     return handlers
       .handleRaw("media.get", (ctx) => mediaGet(ctx.params.hash, ctx.request))
       .handleRaw("blob.get", (ctx) => blobGet(ctx.params.id, ctx.request))
+      .handle("egress.select", (ctx) => egress.select(ctx.payload))
+      .handle("egress.refresh", () => egress.refresh())
+      .handle("egress.get", () => egress.get())
+      .handle("egress.reset", () => egress.reset())
+      .handle("egress.update", (ctx) => egress.update(ctx.payload))
+      .handle("egress.proxy", (ctx) => egress.proxy(ctx.payload))
+      .handle("egress.disconnect", (ctx) => egress.disconnect(ctx.payload))
+      .handle("egress.publicFeed", (ctx) => egress.publicFeed(ctx.payload))
+      .handle("egress.ip", () => egress.ip())
+      .handle("egress.support", () => egress.support())
+      .handle("egress.enableIpv6", (ctx) => egress.enableIpv6(ctx.payload))
       .handle("job.list", (ctx) => job.list(ctx.query))
       .handle("job.cancel", (ctx) => job.cancel(ctx.params.id))
       .handleRaw("machine.link", (ctx) => machineLink(ctx.request))
