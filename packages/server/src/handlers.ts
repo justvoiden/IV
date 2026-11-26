@@ -32,9 +32,11 @@ import { VcsHandler } from "./handlers/vcs"
 import { EventFeed } from "./event-feed"
 import { MigrationHandler } from "./handlers/migration"
 import { ConfigHandler } from "./handlers/config"
+import { LocalUsageHandler } from "./handlers/local-usage"
 
 export const handlers = Layer.mergeAll(
   ServerHandler,
+  LocalUsageHandler,
   DebugHandler,
   MigrationHandler,
   LocationHandler,

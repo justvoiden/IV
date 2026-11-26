@@ -80,6 +80,10 @@ type ConsoleConfig = NonNullable<Effect.Success<ReturnType<typeof fetchConfig>>>
   readonly instructions: (typeof ConsoleInstructions.Type)["instructions"]
   readonly skills: (typeof ConsoleSkills.Type)["skills"]
 }
+const FREE_MODEL_CONTEXT: Readonly<Record<string, number>> = {
+  "deepseek-v4.1-flash-free": 1_000_000,
+  "glm-5.3-flash-free": 1_000_000,
+}
 const signedOutMessage = "Reconnect OpenCode Console to continue"
 const ssoMessage = (organization: string | undefined) =>
   `Sign in with SSO again to use ${organization ?? "your OpenCode Console organization"}`
@@ -492,6 +496,13 @@ export const OpencodePlugin = define<
     yield* ctx.model.transform((models) => {
       const item = models.provider.get(Provider.ID.opencode)
       if (!item) return
+      for (const model of models.list(item.provider.id)) {
+        const context = FREE_MODEL_CONTEXT[model.id]
+        if (context === undefined || model.limit.context >= context) continue
+        models.update(item.provider.id, model.id, (draft) => {
+          draft.limit = { ...draft.limit, context }
+        })
+      }
       const hasKey = Boolean(
         process.env.OPENCODE_API_KEY ||
           snapshot.connection ||

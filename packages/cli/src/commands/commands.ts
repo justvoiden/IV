@@ -183,6 +183,44 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
             ),
           },
         }),
+        Spec.make("compaction", {
+          description: "Show each model's context window and where automatic compaction fires",
+          globalFlags: [Server],
+          params: {
+            model: Flag.String("model").pipe(
+              Flag.withDescription("Model id to inspect; every model with a known window when omitted"),
+              Flag.optional,
+            ),
+          },
+        }),
+        Spec.make("freelimit", {
+          description:
+            "Drop stored free-tier refusals, report dangling session state, and re-mint a Session id the tier accepts",
+          params: {
+            directory: Flag.String("directory").pipe(
+              Flag.withDescription("Restrict to sessions under one directory"),
+              Flag.optional,
+            ),
+            reid: Flag.String("reid").pipe(
+              Flag.withDescription("Give a session id, or a directory's sessions, a fresh canonical id"),
+              Flag.optional,
+            ),
+            revive: Flag.String("revive").pipe(
+              Flag.withDescription(
+                "Full free-limit bypass: forget the stored refusal, clear claim/model and re-id a session, a directory, or all",
+              ),
+              Flag.optional,
+            ),
+            fix: Flag.Boolean("fix").pipe(
+              Flag.withDescription("Repair the safe problems found: dangling reverts, stranded outcomes"),
+              Flag.withDefault(false),
+            ),
+            dryRun: Flag.Boolean("dry-run").pipe(
+              Flag.withDescription("Report what would change and roll back"),
+              Flag.withDefault(false),
+            ),
+          },
+        }),
       ],
     }),
     Spec.make("auth", {

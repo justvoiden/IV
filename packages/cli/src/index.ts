@@ -68,6 +68,8 @@ const Handlers = Runtime.handlers(Commands, {
     config: () => import("./commands/handlers/debug/config"),
     "heap-dump": () => import("./commands/handlers/debug/heap-dump"),
     paths: () => import("./commands/handlers/debug/paths"),
+    freelimit: () => import("./commands/handlers/debug/freelimit"),
+    compaction: () => import("./commands/handlers/debug/compaction"),
   },
   mcp: {
     list: () => import("./commands/handlers/mcp/list"),

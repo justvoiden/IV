@@ -10,6 +10,7 @@ import { cleanStages } from "./cli-stages"
 import { keptStages, serviceVersion, shouldRetryEnsure } from "./cli-version"
 import { DesktopCli } from "./desktop-cli"
 import { SidecarCredentials } from "./sidecar-credentials"
+import { registrationFile } from "./registration-file"
 import { takeSidecarProbe } from "./sidecar-probe"
 
 export * as BackgroundService from "./background-service"
@@ -110,16 +111,15 @@ const prepare = Effect.fn("BackgroundService.prepare")(function* (mode: Backgrou
   const client = yield* Effect.promise(() => import("@opencode/client/service"))
 
   const reuseFile = reuse ? process.env.OPENCODE_DESKTOP_REUSE_SERVICE_FILE || undefined : undefined
+  const state = process.env.XDG_STATE_HOME ?? path.join(app.getPath("home"), ".local", "state")
+  const channel = process.env.OPENCODE_DESKTOP_SERVER_CHANNEL === "local" ? "local" : CHANNEL
 
-  const file = reuse
-    ? reuseFile
-    : process.env.OPENCODE_DESKTOP_SERVER_CHANNEL === "local"
-      ? path.join(
-          process.env.XDG_STATE_HOME ?? path.join(app.getPath("home"), ".local", "state"),
-          "opencode",
-          "service-local.json",
-        )
-      : undefined
+  const file = reuse ? reuseFile : registrationFile(channel, state)
+  if (file) process.env.OPENCODE_SERVICE_FILE = file
+  const networkDir = app.isPackaged
+    ? path.join(process.resourcesPath, "network")
+    : path.resolve(app.getAppPath(), "resources", "network")
+  process.env.OPENCODE_NETWORK_RESOURCES ??= networkDir
 
   return { cli, client, file, isolated, version }
 })

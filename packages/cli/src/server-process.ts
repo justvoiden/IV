@@ -13,6 +13,7 @@ import { HttpServer } from "effect/http"
 import { NetAddress } from "effect/net"
 import { Env } from "./env"
 import { PortOwner } from "./services/port-owner"
+import { PortReclaim } from "./services/port-reclaim"
 import { ServiceConfig } from "./services/service-config"
 import { RetainedImage } from "./services/retained-image"
 import { ServiceRegistration } from "./services/service-registration"
@@ -171,6 +172,12 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
         Effect.catch((error) => {
           if (findIncumbent === undefined || !addressInUse(error)) return Effect.fail(error)
           return Effect.gen(function* () {
+            // An update can leave an older staged CLI listening with no registration in this
+            // state root. Reclaim only our own staged executable, then retry the bind at once.
+            if (port !== undefined && (yield* PortReclaim.reclaim(port, hostname))) {
+              const reclaimed = yield* launch.pipe(Effect.catchIf(addressInUse, () => Effect.void))
+              if (reclaimed !== undefined) return reclaimed
+            }
             const deadline = Date.now() + 15_000
             while (Date.now() < deadline) {
               const found = yield* findIncumbent.pipe(Effect.timeoutOption(deadline - Date.now()))
