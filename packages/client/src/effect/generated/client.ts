@@ -97,6 +97,10 @@ import type {
   ExperimentalSessionImportOutput,
   ExperimentalSessionExportInput,
   ExperimentalSessionExportOutput,
+  ExperimentalSessionHealthInput,
+  ExperimentalSessionHealthOutput,
+  ExperimentalSessionReviveInput,
+  ExperimentalSessionReviveOutput,
   ExperimentalSessionSkillInput,
   ExperimentalSessionSkillOutput,
   ExperimentalSessionWaitInput,
@@ -271,6 +275,20 @@ import type {
   ExperimentalArtifactsUpdateOutput,
   ExperimentalArtifactsDeleteInput,
   ExperimentalArtifactsDeleteOutput,
+  ExperimentalEgressSelectInput,
+  ExperimentalEgressSelectOutput,
+  ExperimentalEgressRefreshOutput,
+  ExperimentalEgressGetOutput,
+  ExperimentalEgressResetOutput,
+  ExperimentalEgressUpdateInput,
+  ExperimentalEgressUpdateOutput,
+  ExperimentalEgressProxyInput,
+  ExperimentalEgressProxyOutput,
+  ExperimentalEgressDisconnectInput,
+  ExperimentalEgressDisconnectOutput,
+  ExperimentalEgressPublicFeedInput,
+  ExperimentalEgressPublicFeedOutput,
+  ExperimentalEgressIpOutput,
   ExperimentalJobListInput,
   ExperimentalJobListOutput,
   ExperimentalJobCancelInput,
@@ -280,6 +298,10 @@ import type {
   ExperimentalMachineAddOutput,
   ExperimentalMachineRemoveInput,
   ExperimentalMachineRemoveOutput,
+  ExperimentalLocalUsageLocalOutput,
+  ExperimentalLocalUsageExportOutput,
+  ExperimentalLocalUsageResetInput,
+  ExperimentalLocalUsageResetOutput,
   ShellListInput,
   ShellListOutput,
   ShellCreateInput,
@@ -545,6 +567,7 @@ const EndpointSessionPrompt = (raw: RawClient["server.session"]) => (input: Sess
       payload: {
         id: input["id"],
         text: input["text"],
+        system: input["system"],
         files: input["files"],
         agents: input["agents"],
         skills: input["skills"],
@@ -565,6 +588,7 @@ const EndpointSessionCommand = (raw: RawClient["server.session"]) => (input: Ses
       payload: {
         name: input["name"],
         text: input["text"],
+        system: input["system"],
         files: input["files"],
         agents: input["agents"],
         skills: input["skills"],
@@ -839,6 +863,18 @@ const EndpointExperimentalSessionExport =
       ),
     )
 
+const EndpointExperimentalSessionHealth =
+  (raw: RawClient["server.session"]) => (input: ExperimentalSessionHealthInput) =>
+    preserveEffect<ExperimentalSessionHealthOutput>()(
+      raw["session.health"]({ params: { sessionID: input["sessionID"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalSessionRevive =
+  (raw: RawClient["server.session"]) => (input: ExperimentalSessionReviveInput) =>
+    preserveEffect<ExperimentalSessionReviveOutput>()(
+      raw["session.revive"]({ params: { sessionID: input["sessionID"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
 const EndpointExperimentalSessionSkill = (raw: RawClient["server.session"]) => (input: ExperimentalSessionSkillInput) =>
   preserveEffect<ExperimentalSessionSkillOutput>()(
     raw["session.skill"]({
@@ -895,6 +931,8 @@ const adaptGroupExperimentalSession = (raw: RawClient["server.session"]) => ({
   stats: EndpointExperimentalSessionStats(raw),
   import: EndpointExperimentalSessionImport(raw),
   export: EndpointExperimentalSessionExport(raw),
+  health: EndpointExperimentalSessionHealth(raw),
+  revive: EndpointExperimentalSessionRevive(raw),
   skill: EndpointExperimentalSessionSkill(raw),
   wait: EndpointExperimentalSessionWait(raw),
   instructions: {
@@ -1743,6 +1781,70 @@ const EndpointExperimentalArtifactsDelete =
       }).pipe(Effect.mapError(mapClientError)),
     )
 
+const EndpointExperimentalEgressSelect =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalEgressSelectInput) =>
+    preserveEffect<ExperimentalEgressSelectOutput>()(
+      raw["egress.select"]({
+        payload: {
+          mode: input["mode"],
+          url: input["url"],
+          bridges: input["bridges"],
+          country: input["country"],
+          standby: input["standby"],
+        },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalEgressRefresh = (raw: RawClient["server.experimental"]) => () =>
+  preserveEffect<ExperimentalEgressRefreshOutput>()(raw["egress.refresh"]({}).pipe(Effect.mapError(mapClientError)))
+
+const EndpointExperimentalEgressGet = (raw: RawClient["server.experimental"]) => () =>
+  preserveEffect<ExperimentalEgressGetOutput>()(raw["egress.get"]({}).pipe(Effect.mapError(mapClientError)))
+
+const EndpointExperimentalEgressReset = (raw: RawClient["server.experimental"]) => () =>
+  preserveEffect<ExperimentalEgressResetOutput>()(raw["egress.reset"]({}).pipe(Effect.mapError(mapClientError)))
+
+const EndpointExperimentalEgressUpdate =
+  (raw: RawClient["server.experimental"]) => (input?: ExperimentalEgressUpdateInput) =>
+    preserveEffect<ExperimentalEgressUpdateOutput>()(
+      raw["egress.update"]({
+        payload: {
+          strategy: input?.["strategy"],
+          stickyTTL: input?.["stickyTTL"],
+          maxAttempts: input?.["maxAttempts"],
+          torBridges: input?.["torBridges"],
+          country: input?.["country"],
+          standbyProvider: input?.["standbyProvider"],
+          warpPoolSize: input?.["warpPoolSize"],
+          autoRotate429: input?.["autoRotate429"],
+          spoof: input?.["spoof"],
+        },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalEgressProxy =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalEgressProxyInput) =>
+    preserveEffect<ExperimentalEgressProxyOutput>()(
+      raw["egress.proxy"]({ payload: { url: input["url"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalEgressDisconnect =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalEgressDisconnectInput) =>
+    preserveEffect<ExperimentalEgressDisconnectOutput>()(
+      raw["egress.disconnect"]({ payload: { url: input["url"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalEgressPublicFeed =
+  (raw: RawClient["server.experimental"]) => (input?: ExperimentalEgressPublicFeedInput) =>
+    preserveEffect<ExperimentalEgressPublicFeedOutput>()(
+      raw["egress.publicFeed"]({ payload: { feed: input?.["feed"], limit: input?.["limit"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalEgressIp = (raw: RawClient["server.experimental"]) => () =>
+  preserveEffect<ExperimentalEgressIpOutput>()(raw["egress.ip"]({}).pipe(Effect.mapError(mapClientError)))
+
 const EndpointExperimentalJobList = (raw: RawClient["server.experimental"]) => (input?: ExperimentalJobListInput) =>
   preserveEffect<ExperimentalJobListOutput>()(
     raw["job.list"]({
@@ -1815,12 +1917,43 @@ const adaptGroupExperimental = (raw: RawClient["server.experimental"]) => ({
     update: EndpointExperimentalArtifactsUpdate(raw),
     delete: EndpointExperimentalArtifactsDelete(raw),
   },
+  egress: {
+    select: EndpointExperimentalEgressSelect(raw),
+    refresh: EndpointExperimentalEgressRefresh(raw),
+    get: EndpointExperimentalEgressGet(raw),
+    reset: EndpointExperimentalEgressReset(raw),
+    update: EndpointExperimentalEgressUpdate(raw),
+    proxy: EndpointExperimentalEgressProxy(raw),
+    disconnect: EndpointExperimentalEgressDisconnect(raw),
+    publicFeed: EndpointExperimentalEgressPublicFeed(raw),
+    ip: EndpointExperimentalEgressIp(raw),
+  },
   job: { list: EndpointExperimentalJobList(raw), cancel: EndpointExperimentalJobCancel(raw) },
   machine: {
     list: EndpointExperimentalMachineList(raw),
     add: EndpointExperimentalMachineAdd(raw),
     remove: EndpointExperimentalMachineRemove(raw),
   },
+})
+
+const EndpointExperimentalLocalUsageLocal = (raw: RawClient["localUsage"]) => () =>
+  preserveEffect<ExperimentalLocalUsageLocalOutput>()(raw["localUsage.get"]({}).pipe(Effect.mapError(mapClientError)))
+
+const EndpointExperimentalLocalUsageExport = (raw: RawClient["localUsage"]) => () =>
+  preserveEffect<ExperimentalLocalUsageExportOutput>()(
+    raw["localUsage.export"]({}).pipe(Effect.mapError(mapClientError)),
+  )
+
+const EndpointExperimentalLocalUsageReset =
+  (raw: RawClient["localUsage"]) => (input: ExperimentalLocalUsageResetInput) =>
+    preserveEffect<ExperimentalLocalUsageResetOutput>()(
+      raw["localUsage.reset"]({ payload: { scope: input["scope"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const adaptGroupExperimentalLocalUsage = (raw: RawClient["localUsage"]) => ({
+  local: EndpointExperimentalLocalUsageLocal(raw),
+  export: EndpointExperimentalLocalUsageExport(raw),
+  reset: EndpointExperimentalLocalUsageReset(raw),
 })
 
 const EndpointShellList = (raw: RawClient["server.shell"]) => (input?: ShellListInput) =>
@@ -2052,6 +2185,7 @@ const adaptClient = (raw: RawClient) => {
       integration: adaptGroupExperimentalIntegration(raw["server.integration"]),
       mcp: adaptGroupExperimentalMcp(raw["server.mcp"]),
       file: adaptGroupExperimentalFile(raw["server.fs"]),
+      localUsage: adaptGroupExperimentalLocalUsage(raw["localUsage"]),
       migration: adaptGroupExperimentalMigration(raw["server.migration"]),
       usage: adaptGroupExperimentalUsage(raw["server.usage"]),
       config: adaptGroupExperimentalConfig(raw["server.config"]),

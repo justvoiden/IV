@@ -864,6 +864,68 @@ export function createData(config: CreateDataInput) {
       case "session.deleted":
         markDeleted(event.data.sessionID)
         return
+      case "session.revived": {
+        const oldID = event.data.oldID
+        const newID = event.data.sessionID
+        const publicID = event.data.publicID
+        sessionIDs.set(oldID, newID)
+        if (publicID && publicID !== newID) sessionIDs.set(publicID, newID)
+        for (const session of sessions()) {
+          if (session.publicID && session.publicID !== session.id) sessionIDs.set(session.publicID, session.id)
+        }
+        batch(() => {
+          clearDeleted(newID)
+          const prev = store.session.info[oldID]
+          if (prev) {
+            setStore("session", "info", newID, { ...prev, id: newID, publicID })
+            setStore("session", "info", oldID, undefined!)
+            registerSession(newID)
+          }
+          // Instant zero-flicker transcript & pending migration so fork, undo, and prompt work immediately.
+          const prevMessages = store.session.message[oldID]
+          if (prevMessages) {
+            const cleaned = prevMessages.map((msg) => {
+              if (msg.type === "assistant" && msg.error?.type === "provider.free-limit") {
+                const copy = { ...msg }
+                delete copy.error
+                return copy
+              }
+              return msg
+            })
+            setStore("session", "message", newID, cleaned)
+            setStore("session", "message", oldID, undefined!)
+            const nextIndex = new Map<string, number>()
+            cleaned.forEach((msg, idx) => nextIndex.set(msg.id, idx))
+            messageIndex.set(newID, nextIndex)
+            messageIndex.delete(oldID)
+          }
+          const prevPending = store.session.pending[oldID]
+          if (prevPending) {
+            setStore(
+              "session",
+              "pending",
+              newID,
+              prevPending.map((item) => ({ ...item, sessionID: newID })),
+            )
+            setStore("session", "pending", oldID, undefined!)
+          }
+          activeUpdates?.set(oldID, undefined)
+          setStore(
+            "session",
+            "active",
+            produce((draft) => {
+              delete draft[oldID]
+            }),
+          )
+        })
+        result.session.invalidate(oldID)
+        result.session.invalidate(newID)
+        result.session.message.invalidate(oldID)
+        result.session.message.invalidate(newID)
+        refresh(() => result.session.sync(newID))
+        refresh(() => result.session.message.sync(newID))
+        return
+      }
       case "session.usage.updated":
         if (store.session.info[event.data.sessionID])
           setStore("session", "info", event.data.sessionID, {
@@ -1636,6 +1698,18 @@ export function createData(config: CreateDataInput) {
     )
   }
 
+  // A revive rewrites the canonical session id while routes or cached references may still hold the old or public id.
+  const sessionIDs = new Map<string, string>()
+  const canonicalID = (sessionID: string) => {
+    let current = sessionID
+    for (let hop = 0; hop < 16; hop++) {
+      const next = sessionIDs.get(current)
+      if (!next || next === current) break
+      current = next
+    }
+    return current
+  }
+
   const result = {
     on: config.event.on,
     listen: config.event.listen,
@@ -1644,52 +1718,55 @@ export function createData(config: CreateDataInput) {
         return sessions()
       },
       get(sessionID: string) {
-        return store.session.info[sessionID]
+        return store.session.info[canonicalID(sessionID)]
       },
       missing(sessionID: string) {
-        return Boolean(store.session.missing[sessionID])
+        return Boolean(store.session.missing[canonicalID(sessionID)])
       },
       forget(sessionID: string) {
-        markDeleted(sessionID)
+        markDeleted(canonicalID(sessionID))
       },
       creating(sessionID: string) {
-        return creating.has(sessionID)
+        return creating.has(canonicalID(sessionID))
       },
       remember(info: SessionInfo) {
         batch(() => {
           clearDeleted(info.id)
+          if (info.publicID && info.publicID !== info.id) sessionIDs.set(info.publicID, info.id)
           setStore("session", "info", info.id, reconcile(info))
           sync.complete(`session:${info.id}`)
           registerSession(info.id)
         })
       },
       setStatus(sessionID: string, status: DataSessionStatus) {
-        setSessionActive(sessionID, status)
+        setSessionActive(canonicalID(sessionID), status)
       },
       root(sessionID: string) {
-        return resolveRoot(sessionID)
+        return resolveRoot(canonicalID(sessionID))
       },
       family(sessionID: string) {
-        return store.session.family[resolveRoot(sessionID)] ?? []
+        return store.session.family[resolveRoot(canonicalID(sessionID))] ?? []
       },
       /** Clear heavy cached data for the root and all known descendants. */
       evict(sessionID: string) {
-        const root = resolveRoot(sessionID)
+        const canonical = canonicalID(sessionID)
+        const root = resolveRoot(canonical)
         batch(() => {
-          for (const id of new Set([root, sessionID, ...(store.session.family[root] ?? [])])) evictSession(id)
+          for (const id of new Set([root, canonical, ...(store.session.family[root] ?? [])])) evictSession(id)
         })
       },
       cost(sessionID: string) {
-        const session = store.session.info[sessionID]
+        const canonical = canonicalID(sessionID)
+        const session = store.session.info[canonical]
         if (!session) return 0
         if (session.parentID) return session.cost
-        return (store.session.family[sessionID] ?? [sessionID]).reduce(
+        return (store.session.family[canonical] ?? [canonical]).reduce(
           (total, id) => total + (store.session.info[id]?.cost ?? 0),
           0,
         )
       },
       status(sessionID: string) {
-        return store.session.active[sessionID] ?? "idle"
+        return store.session.active[canonicalID(sessionID)] ?? "idle"
       },
       active() {
         return Object.entries(store.session.active).flatMap(([sessionID, status]) =>
@@ -1699,30 +1776,33 @@ export function createData(config: CreateDataInput) {
       // Inputs are the pending user and synthetic items; compactions are control items.
       input: {
         list(sessionID: string) {
-          return (store.session.pending[sessionID] ?? []).flatMap((item) =>
+          const canonical = canonicalID(sessionID)
+          return (store.session.pending[canonical] ?? []).flatMap((item) =>
             item.type === "compaction" ? [] : [item.id],
           )
         },
         has(sessionID: string, inboxID: string) {
+          const canonical = canonicalID(sessionID)
           return (
-            store.session.pending[sessionID]?.some((item) => item.id === inboxID && item.type !== "compaction") ?? false
+            store.session.pending[canonical]?.some((item) => item.id === inboxID && item.type !== "compaction") ?? false
           )
         },
       },
       pending: {
         list(sessionID: string) {
-          return store.session.pending[sessionID] ?? []
+          return store.session.pending[canonicalID(sessionID)] ?? []
         },
         // An execution's idle boundary promotes every pending steer at once, so a steer only waits behind work
         // once the current execution has delivered input.
         status(sessionID: string, inboxID: string): DataPendingStatus | undefined {
-          const pending = store.session.pending[sessionID] ?? []
+          const canonical = canonicalID(sessionID)
+          const pending = store.session.pending[canonical] ?? []
           const item = pending.find((entry) => entry.id === inboxID && entry.type === "user")
           if (!item) return undefined
           if (item.delivery === "queue") return "queued"
-          const messages = store.session.message[sessionID] ?? []
+          const messages = store.session.message[canonical] ?? []
           const boundary = messages.findLastIndex((entry) => entry.type === "idle")
-          if ((store.session.active[sessionID] ?? "idle") === "idle")
+          if ((store.session.active[canonical] ?? "idle") === "idle")
             return boundary >= 0 && item.time.created <= messages[boundary].time.created ? "stranded" : "starting"
           return messages
             .slice(boundary + 1)
@@ -1969,6 +2049,7 @@ export function createData(config: CreateDataInput) {
             )
             for (const session of sessions) {
               clearDeleted(session.id)
+              if (session.publicID && session.publicID !== session.id) sessionIDs.set(session.publicID, session.id)
               sync.complete(`session:${session.id}`)
               registerSession(session.id)
             }
@@ -1980,11 +2061,12 @@ export function createData(config: CreateDataInput) {
       },
       message: {
         list(sessionID: string) {
-          return store.session.message[sessionID] ?? []
+          return store.session.message[canonicalID(sessionID)] ?? []
         },
         get(sessionID: string, messageID: string) {
-          const messages = store.session.message[sessionID]
-          const position = messageIndex.get(sessionID)?.get(messageID)
+          const canonical = canonicalID(sessionID)
+          const messages = store.session.message[canonical]
+          const position = messageIndex.get(canonical)?.get(messageID)
           return position === undefined ? undefined : messages?.[position]
         },
         /** Re-reads every loaded message whose tool file data was dropped, for a client that starts showing tool files. */

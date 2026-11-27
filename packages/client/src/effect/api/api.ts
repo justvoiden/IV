@@ -212,6 +212,7 @@ export type SessionPromptInput = {
   readonly sessionID: Session.ID
   readonly id?: SessionMessage.ID | undefined
   readonly text: string
+  readonly system?: string | undefined
   readonly files?: ReadonlyArray<PromptInput.FileAttachment> | undefined
   readonly agents?: ReadonlyArray<AgentAttachment> | undefined
   readonly skills?: ReadonlyArray<PromptInput.SkillAttachment> | undefined
@@ -226,6 +227,7 @@ export type SessionCommandInput = {
   readonly sessionID: Session.ID
   readonly name: string
   readonly text: string
+  readonly system?: string | undefined
   readonly files?: ReadonlyArray<PromptInput.FileAttachment> | undefined
   readonly agents?: ReadonlyArray<AgentAttachment> | undefined
   readonly skills?: ReadonlyArray<PromptInput.SkillAttachment> | undefined
@@ -571,6 +573,29 @@ export type ExperimentalSessionExportOperation<E = never> = (
   input: ExperimentalSessionExportInput,
 ) => Effect.Effect<ExperimentalSessionExportOutput, E>
 
+export type ExperimentalSessionHealthInput = { readonly sessionID: Session.ID }
+export type ExperimentalSessionHealthOutput = {
+  readonly poisoned: boolean
+  readonly staleModel: boolean
+  readonly claimed: boolean
+}
+export type ExperimentalSessionHealthOperation<E = never> = (
+  input: ExperimentalSessionHealthInput,
+) => Effect.Effect<ExperimentalSessionHealthOutput, E>
+
+export type ExperimentalSessionReviveInput = { readonly sessionID: Session.ID }
+export type ExperimentalSessionReviveOutput = {
+  readonly sessionID: Session.ID
+  readonly oldID: Session.ID
+  readonly publicID: string
+  readonly refusals: number
+  readonly messages: number
+  readonly refs: number
+}
+export type ExperimentalSessionReviveOperation<E = never> = (
+  input: ExperimentalSessionReviveInput,
+) => Effect.Effect<ExperimentalSessionReviveOutput, E>
+
 export type ExperimentalSessionSkillInput = {
   readonly sessionID: Session.ID
   readonly id: Skill.ID
@@ -630,6 +655,7 @@ export type ExperimentalSessionLogOutput =
             | undefined
           readonly data: {
             readonly sessionID: Session.ID
+            readonly publicID?: string | undefined
             readonly projectID: Project.ID
             readonly location: { readonly directory: AbsolutePath; readonly workspaceID?: Workspace.ID | undefined }
             readonly subpath?: RelativePath | undefined
@@ -642,6 +668,17 @@ export type ExperimentalSessionLogOutput =
             readonly permissions?: Permission.Ruleset | undefined
             readonly version: string
           }
+        }
+      | {
+          readonly id: Event.ID
+          readonly created: number
+          readonly metadata?: { readonly [x: string]: unknown } | undefined
+          readonly type: "session.revived"
+          readonly durable: { readonly aggregateID: string; readonly seq: Event.Seq; readonly version: Event.Version }
+          readonly location?:
+            | { readonly directory: AbsolutePath; readonly workspaceID?: Workspace.ID | undefined }
+            | undefined
+          readonly data: { readonly sessionID: Session.ID; readonly oldID: Session.ID; readonly publicID: string }
         }
       | {
           readonly id: Event.ID
@@ -1444,6 +1481,8 @@ export interface ExperimentalSessionApi<E = never> {
   readonly stats: ExperimentalSessionStatsOperation<E>
   readonly import: ExperimentalSessionImportOperation<E>
   readonly export: ExperimentalSessionExportOperation<E>
+  readonly health: ExperimentalSessionHealthOperation<E>
+  readonly revive: ExperimentalSessionReviveOperation<E>
   readonly skill: ExperimentalSessionSkillOperation<E>
   readonly wait: ExperimentalSessionWaitOperation<E>
   readonly instructions: {
@@ -2105,6 +2144,7 @@ export type EventSubscribeInput = {
         | "model.updated"
         | "agent.updated"
         | "session.created"
+        | "session.revived"
         | "session.agent.selected"
         | "session.model.selected"
         | "session.moved"
@@ -2546,6 +2586,460 @@ export type ExperimentalArtifactsDeleteOperation<E = never> = (
   input: ExperimentalArtifactsDeleteInput,
 ) => Effect.Effect<ExperimentalArtifactsDeleteOutput, E>
 
+export type ExperimentalEgressSelectInput = {
+  readonly mode: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom"
+  readonly url?: string | undefined
+  readonly bridges?: boolean | undefined
+  readonly country?: string | null | undefined
+  readonly standby?: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom" | null | undefined
+}
+export type ExperimentalEgressSelectOutput = {
+  readonly enabled: boolean
+  readonly active: string | null
+  readonly activeTier: "encrypted" | "public" | "custom" | null
+  readonly activeProvider: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom" | null
+  readonly standbyProvider: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom" | null
+  readonly standbyReady: boolean
+  readonly warpPoolSize: number
+  readonly autoRotate429: boolean
+  readonly lastFailover: {
+    readonly from: string
+    readonly to: string | null
+    readonly status: number
+    readonly at: number
+  } | null
+  readonly country: string | null
+  readonly strategy: "sticky" | "rotate" | "random"
+  readonly torBridges: boolean
+  readonly proxies: ReadonlyArray<{
+    readonly url: string
+    readonly label: string
+    readonly tier: "encrypted" | "public" | "custom"
+    readonly provider?: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom"
+    readonly weight: number
+    readonly healthy: boolean
+  }>
+  readonly spoof: {
+    readonly enabled: boolean
+    readonly userAgent: string | null
+    readonly userAgents: ReadonlyArray<string>
+    readonly acceptLanguage: string
+  }
+  readonly stickyTTL: number
+  readonly maxAttempts: number
+  readonly stats: {
+    readonly attempts: number
+    readonly failures: number
+    readonly failovers: number
+    readonly proxies: ReadonlyArray<{
+      readonly label: string
+      readonly attempts: number
+      readonly failures: number
+      readonly quotaState: "ok" | "cooling" | "spent"
+      readonly quotaUntil: number | null
+    }>
+  }
+}
+export type ExperimentalEgressSelectOperation<E = never> = (
+  input: ExperimentalEgressSelectInput,
+) => Effect.Effect<ExperimentalEgressSelectOutput, E>
+
+export type ExperimentalEgressRefreshOutput = {
+  readonly state: {
+    readonly enabled: boolean
+    readonly active: string | null
+    readonly activeTier: "encrypted" | "public" | "custom" | null
+    readonly activeProvider: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom" | null
+    readonly standbyProvider: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom" | null
+    readonly standbyReady: boolean
+    readonly warpPoolSize: number
+    readonly autoRotate429: boolean
+    readonly lastFailover: {
+      readonly from: string
+      readonly to: string | null
+      readonly status: number
+      readonly at: number
+    } | null
+    readonly country: string | null
+    readonly strategy: "sticky" | "rotate" | "random"
+    readonly torBridges: boolean
+    readonly proxies: ReadonlyArray<{
+      readonly url: string
+      readonly label: string
+      readonly tier: "encrypted" | "public" | "custom"
+      readonly provider?: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom"
+      readonly weight: number
+      readonly healthy: boolean
+    }>
+    readonly spoof: {
+      readonly enabled: boolean
+      readonly userAgent: string | null
+      readonly userAgents: ReadonlyArray<string>
+      readonly acceptLanguage: string
+    }
+    readonly stickyTTL: number
+    readonly maxAttempts: number
+    readonly stats: {
+      readonly attempts: number
+      readonly failures: number
+      readonly failovers: number
+      readonly proxies: ReadonlyArray<{
+        readonly label: string
+        readonly attempts: number
+        readonly failures: number
+        readonly quotaState: "ok" | "cooling" | "spent"
+        readonly quotaUntil: number | null
+      }>
+    }
+  }
+  readonly exit: {
+    readonly ip: string | null
+    readonly country: string | null
+    readonly via: string | null
+    readonly tier: "encrypted" | "public" | "custom" | null
+    readonly quotaState: "ok" | "cooling" | "spent"
+    readonly ms: number
+  }
+  readonly changed: boolean | null
+}
+export type ExperimentalEgressRefreshOperation<E = never> = () => Effect.Effect<ExperimentalEgressRefreshOutput, E>
+
+export type ExperimentalEgressGetOutput = {
+  readonly enabled: boolean
+  readonly active: string | null
+  readonly activeTier: "encrypted" | "public" | "custom" | null
+  readonly activeProvider: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom" | null
+  readonly standbyProvider: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom" | null
+  readonly standbyReady: boolean
+  readonly warpPoolSize: number
+  readonly autoRotate429: boolean
+  readonly lastFailover: {
+    readonly from: string
+    readonly to: string | null
+    readonly status: number
+    readonly at: number
+  } | null
+  readonly country: string | null
+  readonly strategy: "sticky" | "rotate" | "random"
+  readonly torBridges: boolean
+  readonly proxies: ReadonlyArray<{
+    readonly url: string
+    readonly label: string
+    readonly tier: "encrypted" | "public" | "custom"
+    readonly provider?: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom"
+    readonly weight: number
+    readonly healthy: boolean
+  }>
+  readonly spoof: {
+    readonly enabled: boolean
+    readonly userAgent: string | null
+    readonly userAgents: ReadonlyArray<string>
+    readonly acceptLanguage: string
+  }
+  readonly stickyTTL: number
+  readonly maxAttempts: number
+  readonly stats: {
+    readonly attempts: number
+    readonly failures: number
+    readonly failovers: number
+    readonly proxies: ReadonlyArray<{
+      readonly label: string
+      readonly attempts: number
+      readonly failures: number
+      readonly quotaState: "ok" | "cooling" | "spent"
+      readonly quotaUntil: number | null
+    }>
+  }
+}
+export type ExperimentalEgressGetOperation<E = never> = () => Effect.Effect<ExperimentalEgressGetOutput, E>
+
+export type ExperimentalEgressResetOutput = {
+  readonly enabled: boolean
+  readonly active: string | null
+  readonly activeTier: "encrypted" | "public" | "custom" | null
+  readonly activeProvider: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom" | null
+  readonly standbyProvider: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom" | null
+  readonly standbyReady: boolean
+  readonly warpPoolSize: number
+  readonly autoRotate429: boolean
+  readonly lastFailover: {
+    readonly from: string
+    readonly to: string | null
+    readonly status: number
+    readonly at: number
+  } | null
+  readonly country: string | null
+  readonly strategy: "sticky" | "rotate" | "random"
+  readonly torBridges: boolean
+  readonly proxies: ReadonlyArray<{
+    readonly url: string
+    readonly label: string
+    readonly tier: "encrypted" | "public" | "custom"
+    readonly provider?: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom"
+    readonly weight: number
+    readonly healthy: boolean
+  }>
+  readonly spoof: {
+    readonly enabled: boolean
+    readonly userAgent: string | null
+    readonly userAgents: ReadonlyArray<string>
+    readonly acceptLanguage: string
+  }
+  readonly stickyTTL: number
+  readonly maxAttempts: number
+  readonly stats: {
+    readonly attempts: number
+    readonly failures: number
+    readonly failovers: number
+    readonly proxies: ReadonlyArray<{
+      readonly label: string
+      readonly attempts: number
+      readonly failures: number
+      readonly quotaState: "ok" | "cooling" | "spent"
+      readonly quotaUntil: number | null
+    }>
+  }
+}
+export type ExperimentalEgressResetOperation<E = never> = () => Effect.Effect<ExperimentalEgressResetOutput, E>
+
+export type ExperimentalEgressUpdateInput = {
+  readonly strategy?: "sticky" | "rotate" | "random" | undefined
+  readonly stickyTTL?: number | undefined
+  readonly maxAttempts?: number | undefined
+  readonly torBridges?: boolean | undefined
+  readonly country?: string | null | undefined
+  readonly standbyProvider?: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom" | null | undefined
+  readonly warpPoolSize?: number | undefined
+  readonly autoRotate429?: boolean | undefined
+  readonly spoof?:
+    | {
+        readonly enabled?: boolean | undefined
+        readonly userAgent?: string | null | undefined
+        readonly acceptLanguage?: string | undefined
+        readonly userAgents?: ReadonlyArray<string> | undefined
+      }
+    | undefined
+}
+export type ExperimentalEgressUpdateOutput = {
+  readonly enabled: boolean
+  readonly active: string | null
+  readonly activeTier: "encrypted" | "public" | "custom" | null
+  readonly activeProvider: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom" | null
+  readonly standbyProvider: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom" | null
+  readonly standbyReady: boolean
+  readonly warpPoolSize: number
+  readonly autoRotate429: boolean
+  readonly lastFailover: {
+    readonly from: string
+    readonly to: string | null
+    readonly status: number
+    readonly at: number
+  } | null
+  readonly country: string | null
+  readonly strategy: "sticky" | "rotate" | "random"
+  readonly torBridges: boolean
+  readonly proxies: ReadonlyArray<{
+    readonly url: string
+    readonly label: string
+    readonly tier: "encrypted" | "public" | "custom"
+    readonly provider?: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom"
+    readonly weight: number
+    readonly healthy: boolean
+  }>
+  readonly spoof: {
+    readonly enabled: boolean
+    readonly userAgent: string | null
+    readonly userAgents: ReadonlyArray<string>
+    readonly acceptLanguage: string
+  }
+  readonly stickyTTL: number
+  readonly maxAttempts: number
+  readonly stats: {
+    readonly attempts: number
+    readonly failures: number
+    readonly failovers: number
+    readonly proxies: ReadonlyArray<{
+      readonly label: string
+      readonly attempts: number
+      readonly failures: number
+      readonly quotaState: "ok" | "cooling" | "spent"
+      readonly quotaUntil: number | null
+    }>
+  }
+}
+export type ExperimentalEgressUpdateOperation<E = never> = (
+  input?: ExperimentalEgressUpdateInput,
+) => Effect.Effect<ExperimentalEgressUpdateOutput, E>
+
+export type ExperimentalEgressProxyInput = { readonly url: string }
+export type ExperimentalEgressProxyOutput = {
+  readonly enabled: boolean
+  readonly active: string | null
+  readonly activeTier: "encrypted" | "public" | "custom" | null
+  readonly activeProvider: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom" | null
+  readonly standbyProvider: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom" | null
+  readonly standbyReady: boolean
+  readonly warpPoolSize: number
+  readonly autoRotate429: boolean
+  readonly lastFailover: {
+    readonly from: string
+    readonly to: string | null
+    readonly status: number
+    readonly at: number
+  } | null
+  readonly country: string | null
+  readonly strategy: "sticky" | "rotate" | "random"
+  readonly torBridges: boolean
+  readonly proxies: ReadonlyArray<{
+    readonly url: string
+    readonly label: string
+    readonly tier: "encrypted" | "public" | "custom"
+    readonly provider?: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom"
+    readonly weight: number
+    readonly healthy: boolean
+  }>
+  readonly spoof: {
+    readonly enabled: boolean
+    readonly userAgent: string | null
+    readonly userAgents: ReadonlyArray<string>
+    readonly acceptLanguage: string
+  }
+  readonly stickyTTL: number
+  readonly maxAttempts: number
+  readonly stats: {
+    readonly attempts: number
+    readonly failures: number
+    readonly failovers: number
+    readonly proxies: ReadonlyArray<{
+      readonly label: string
+      readonly attempts: number
+      readonly failures: number
+      readonly quotaState: "ok" | "cooling" | "spent"
+      readonly quotaUntil: number | null
+    }>
+  }
+}
+export type ExperimentalEgressProxyOperation<E = never> = (
+  input: ExperimentalEgressProxyInput,
+) => Effect.Effect<ExperimentalEgressProxyOutput, E>
+
+export type ExperimentalEgressDisconnectInput = { readonly url: string }
+export type ExperimentalEgressDisconnectOutput = {
+  readonly enabled: boolean
+  readonly active: string | null
+  readonly activeTier: "encrypted" | "public" | "custom" | null
+  readonly activeProvider: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom" | null
+  readonly standbyProvider: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom" | null
+  readonly standbyReady: boolean
+  readonly warpPoolSize: number
+  readonly autoRotate429: boolean
+  readonly lastFailover: {
+    readonly from: string
+    readonly to: string | null
+    readonly status: number
+    readonly at: number
+  } | null
+  readonly country: string | null
+  readonly strategy: "sticky" | "rotate" | "random"
+  readonly torBridges: boolean
+  readonly proxies: ReadonlyArray<{
+    readonly url: string
+    readonly label: string
+    readonly tier: "encrypted" | "public" | "custom"
+    readonly provider?: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom"
+    readonly weight: number
+    readonly healthy: boolean
+  }>
+  readonly spoof: {
+    readonly enabled: boolean
+    readonly userAgent: string | null
+    readonly userAgents: ReadonlyArray<string>
+    readonly acceptLanguage: string
+  }
+  readonly stickyTTL: number
+  readonly maxAttempts: number
+  readonly stats: {
+    readonly attempts: number
+    readonly failures: number
+    readonly failovers: number
+    readonly proxies: ReadonlyArray<{
+      readonly label: string
+      readonly attempts: number
+      readonly failures: number
+      readonly quotaState: "ok" | "cooling" | "spent"
+      readonly quotaUntil: number | null
+    }>
+  }
+}
+export type ExperimentalEgressDisconnectOperation<E = never> = (
+  input: ExperimentalEgressDisconnectInput,
+) => Effect.Effect<ExperimentalEgressDisconnectOutput, E>
+
+export type ExperimentalEgressPublicFeedInput = {
+  readonly feed?: "geonode" | "proxyscrape" | "all" | undefined
+  readonly limit?: number | undefined
+}
+export type ExperimentalEgressPublicFeedOutput = {
+  readonly enabled: boolean
+  readonly active: string | null
+  readonly activeTier: "encrypted" | "public" | "custom" | null
+  readonly activeProvider: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom" | null
+  readonly standbyProvider: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom" | null
+  readonly standbyReady: boolean
+  readonly warpPoolSize: number
+  readonly autoRotate429: boolean
+  readonly lastFailover: {
+    readonly from: string
+    readonly to: string | null
+    readonly status: number
+    readonly at: number
+  } | null
+  readonly country: string | null
+  readonly strategy: "sticky" | "rotate" | "random"
+  readonly torBridges: boolean
+  readonly proxies: ReadonlyArray<{
+    readonly url: string
+    readonly label: string
+    readonly tier: "encrypted" | "public" | "custom"
+    readonly provider?: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom"
+    readonly weight: number
+    readonly healthy: boolean
+  }>
+  readonly spoof: {
+    readonly enabled: boolean
+    readonly userAgent: string | null
+    readonly userAgents: ReadonlyArray<string>
+    readonly acceptLanguage: string
+  }
+  readonly stickyTTL: number
+  readonly maxAttempts: number
+  readonly stats: {
+    readonly attempts: number
+    readonly failures: number
+    readonly failovers: number
+    readonly proxies: ReadonlyArray<{
+      readonly label: string
+      readonly attempts: number
+      readonly failures: number
+      readonly quotaState: "ok" | "cooling" | "spent"
+      readonly quotaUntil: number | null
+    }>
+  }
+}
+export type ExperimentalEgressPublicFeedOperation<E = never> = (
+  input?: ExperimentalEgressPublicFeedInput,
+) => Effect.Effect<ExperimentalEgressPublicFeedOutput, E>
+
+export type ExperimentalEgressIpOutput = {
+  readonly ip: string | null
+  readonly country: string | null
+  readonly via: string | null
+  readonly tier: "encrypted" | "public" | "custom" | null
+  readonly quotaState: "ok" | "cooling" | "spent"
+  readonly ms: number
+}
+export type ExperimentalEgressIpOperation<E = never> = () => Effect.Effect<ExperimentalEgressIpOutput, E>
+
 export type ExperimentalJobListInput = {
   readonly sessionID?: Session.ID | undefined
   readonly kind?: Job.Kind | undefined
@@ -2627,12 +3121,92 @@ export interface ExperimentalApi<E = never> {
     readonly update: ExperimentalArtifactsUpdateOperation<E>
     readonly delete: ExperimentalArtifactsDeleteOperation<E>
   }
+  readonly egress: {
+    readonly select: ExperimentalEgressSelectOperation<E>
+    readonly refresh: ExperimentalEgressRefreshOperation<E>
+    readonly get: ExperimentalEgressGetOperation<E>
+    readonly reset: ExperimentalEgressResetOperation<E>
+    readonly update: ExperimentalEgressUpdateOperation<E>
+    readonly proxy: ExperimentalEgressProxyOperation<E>
+    readonly disconnect: ExperimentalEgressDisconnectOperation<E>
+    readonly publicFeed: ExperimentalEgressPublicFeedOperation<E>
+    readonly ip: ExperimentalEgressIpOperation<E>
+  }
   readonly job: { readonly list: ExperimentalJobListOperation<E>; readonly cancel: ExperimentalJobCancelOperation<E> }
   readonly machine: {
     readonly list: ExperimentalMachineListOperation<E>
     readonly add: ExperimentalMachineAddOperation<E>
     readonly remove: ExperimentalMachineRemoveOperation<E>
   }
+}
+
+export type ExperimentalLocalUsageLocalOutput = {
+  readonly counters: {
+    readonly sessions: number
+    readonly cost: number
+    readonly tokensInput: number
+    readonly tokensOutput: number
+    readonly tokensReasoning: number
+    readonly tokensCacheRead: number
+    readonly tokensCacheWrite: number
+  }
+  readonly sessionsWithUsage: number
+  readonly backups: string
+  readonly recent?:
+    | {
+        readonly hourly: { readonly requests: number; readonly tokens: number; readonly cost: number }
+        readonly daily: { readonly requests: number; readonly tokens: number; readonly cost: number }
+        readonly models: ReadonlyArray<{
+          readonly model: string
+          readonly hourlyRequests: number
+          readonly hourlyTokens: number
+          readonly dailyRequests: number
+          readonly dailyTokens: number
+        }>
+      }
+    | undefined
+}
+export type ExperimentalLocalUsageLocalOperation<E = never> = () => Effect.Effect<ExperimentalLocalUsageLocalOutput, E>
+
+export type ExperimentalLocalUsageExportOutput = { readonly path: string; readonly bytes: number }
+export type ExperimentalLocalUsageExportOperation<E = never> = () => Effect.Effect<
+  ExperimentalLocalUsageExportOutput,
+  E
+>
+
+export type ExperimentalLocalUsageResetInput = { readonly scope: "counters" | "history" | "all" }
+export type ExperimentalLocalUsageResetOutput = {
+  readonly scope: "counters" | "history" | "all"
+  readonly cleared: ReadonlyArray<{ readonly table: string; readonly rows: number }>
+  readonly countersUpdated: number
+  readonly before: {
+    readonly sessions: number
+    readonly cost: number
+    readonly tokensInput: number
+    readonly tokensOutput: number
+    readonly tokensReasoning: number
+    readonly tokensCacheRead: number
+    readonly tokensCacheWrite: number
+  }
+  readonly after: {
+    readonly sessions: number
+    readonly cost: number
+    readonly tokensInput: number
+    readonly tokensOutput: number
+    readonly tokensReasoning: number
+    readonly tokensCacheRead: number
+    readonly tokensCacheWrite: number
+  }
+  readonly snapshot?: { readonly path: string; readonly bytes: number } | undefined
+}
+export type ExperimentalLocalUsageResetOperation<E = never> = (
+  input: ExperimentalLocalUsageResetInput,
+) => Effect.Effect<ExperimentalLocalUsageResetOutput, E>
+
+export interface ExperimentalLocalUsageApi<E = never> {
+  readonly local: ExperimentalLocalUsageLocalOperation<E>
+  readonly export: ExperimentalLocalUsageExportOperation<E>
+  readonly reset: ExperimentalLocalUsageResetOperation<E>
 }
 
 export type ShellListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
@@ -3138,6 +3712,7 @@ export interface AppApi<E = never> {
     readonly integration: ExperimentalIntegrationApi<E>
     readonly mcp: ExperimentalMcpApi<E>
     readonly file: ExperimentalFileApi<E>
+    readonly localUsage: ExperimentalLocalUsageApi<E>
     readonly migration: ExperimentalMigrationApi<E>
     readonly usage: ExperimentalUsageApi<E>
     readonly config: ExperimentalConfigApi<E>

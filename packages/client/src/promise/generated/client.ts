@@ -91,6 +91,10 @@ import type {
   ExperimentalSessionImportOutput,
   ExperimentalSessionExportInput,
   ExperimentalSessionExportOutput,
+  ExperimentalSessionHealthInput,
+  ExperimentalSessionHealthOutput,
+  ExperimentalSessionReviveInput,
+  ExperimentalSessionReviveOutput,
   ExperimentalSessionSkillInput,
   ExperimentalSessionSkillOutput,
   ExperimentalSessionWaitInput,
@@ -275,6 +279,23 @@ import type {
   ExperimentalArtifactsDeleteOutput,
   ExperimentalArtifactsViewInput,
   ExperimentalArtifactsViewOutput,
+  ExperimentalEgressSelectInput,
+  ExperimentalEgressSelectOutput,
+  ExperimentalEgressRefreshOutput,
+  ExperimentalEgressGetOutput,
+  ExperimentalEgressResetOutput,
+  ExperimentalEgressUpdateInput,
+  ExperimentalEgressUpdateOutput,
+  ExperimentalEgressProxyInput,
+  ExperimentalEgressProxyOutput,
+  ExperimentalEgressDisconnectInput,
+  ExperimentalEgressDisconnectOutput,
+  ExperimentalEgressPublicFeedInput,
+  ExperimentalEgressPublicFeedOutput,
+  ExperimentalEgressIpOutput,
+  ExperimentalEgressSupportOutput,
+  ExperimentalEgressEnableIpv6Input,
+  ExperimentalEgressEnableIpv6Output,
   ExperimentalJobListInput,
   ExperimentalJobListOutput,
   ExperimentalJobCancelInput,
@@ -284,6 +305,10 @@ import type {
   ExperimentalMachineAddOutput,
   ExperimentalMachineRemoveInput,
   ExperimentalMachineRemoveOutput,
+  ExperimentalLocalUsageLocalOutput,
+  ExperimentalLocalUsageExportOutput,
+  ExperimentalLocalUsageResetInput,
+  ExperimentalLocalUsageResetOutput,
   ShellListInput,
   ShellListOutput,
   ShellCreateInput,
@@ -762,6 +787,7 @@ export function make(options: ClientOptions) {
             body: {
               id: input["id"],
               text: input["text"],
+              system: input["system"],
               files: input["files"],
               agents: input["agents"],
               skills: input["skills"],
@@ -783,6 +809,7 @@ export function make(options: ClientOptions) {
             body: {
               name: input["name"],
               text: input["text"],
+              system: input["system"],
               files: input["files"],
               agents: input["agents"],
               skills: input["skills"],
@@ -1109,6 +1136,28 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ).then((value) => value.data),
+        health: (input: ExperimentalSessionHealthInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalSessionHealthOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/session/${encodeURIComponent(input.sessionID)}/health`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 500],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        revive: (input: ExperimentalSessionReviveInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalSessionReviveOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/session/${encodeURIComponent(input.sessionID)}/revive`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 500],
+              empty: false,
+            },
+            requestOptions,
+          ),
         skill: (input: ExperimentalSessionSkillInput, requestOptions?: RequestOptions) =>
           request<ExperimentalSessionSkillOutput>(
             {
@@ -1744,6 +1793,151 @@ export function make(options: ClientOptions) {
             requestOptions,
           ),
       },
+      egress: {
+        select: (input: ExperimentalEgressSelectInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalEgressSelectOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/egress/select`,
+              body: {
+                mode: input["mode"],
+                url: input["url"],
+                bridges: input["bridges"],
+                country: input["country"],
+                standby: input["standby"],
+              },
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        refresh: (requestOptions?: RequestOptions) =>
+          request<ExperimentalEgressRefreshOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/egress/refresh`,
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        get: (requestOptions?: RequestOptions) =>
+          request<ExperimentalEgressGetOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/egress`,
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        reset: (requestOptions?: RequestOptions) =>
+          request<ExperimentalEgressResetOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/egress/reset`,
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        update: (input?: ExperimentalEgressUpdateInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalEgressUpdateOutput>(
+            {
+              method: "PATCH",
+              path: `/api/experimental/egress`,
+              body: {
+                strategy: input?.["strategy"],
+                stickyTTL: input?.["stickyTTL"],
+                maxAttempts: input?.["maxAttempts"],
+                torBridges: input?.["torBridges"],
+                country: input?.["country"],
+                standbyProvider: input?.["standbyProvider"],
+                warpPoolSize: input?.["warpPoolSize"],
+                autoRotate429: input?.["autoRotate429"],
+                spoof: input?.["spoof"],
+              },
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        proxy: (input: ExperimentalEgressProxyInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalEgressProxyOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/egress/proxy`,
+              body: { url: input["url"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        disconnect: (input: ExperimentalEgressDisconnectInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalEgressDisconnectOutput>(
+            {
+              method: "DELETE",
+              path: `/api/experimental/egress/proxy`,
+              body: { url: input["url"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        publicFeed: (input?: ExperimentalEgressPublicFeedInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalEgressPublicFeedOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/egress/public-feed`,
+              body: { feed: input?.["feed"], limit: input?.["limit"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        ip: (requestOptions?: RequestOptions) =>
+          request<ExperimentalEgressIpOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/egress/ip`,
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        support: (requestOptions?: RequestOptions) =>
+          request<ExperimentalEgressSupportOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/egress/support`,
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        enableIpv6: (input?: ExperimentalEgressEnableIpv6Input, requestOptions?: RequestOptions) =>
+          request<ExperimentalEgressEnableIpv6Output>(
+            {
+              method: "POST",
+              path: `/api/experimental/egress/enable-ipv6`,
+              body: { adapter: input?.["adapter"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+      },
       job: {
         list: (input?: ExperimentalJobListInput, requestOptions?: RequestOptions) =>
           request<{ readonly data: ExperimentalJobListOutput }>(
@@ -1806,6 +2000,42 @@ export function make(options: ClientOptions) {
               successStatus: 204,
               declaredStatuses: [400, 401, 403, 404],
               empty: true,
+            },
+            requestOptions,
+          ),
+      },
+      localUsage: {
+        local: (requestOptions?: RequestOptions) =>
+          request<ExperimentalLocalUsageLocalOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/localUsage/local`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 500],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        export: (requestOptions?: RequestOptions) =>
+          request<ExperimentalLocalUsageExportOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/localUsage/export`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 500],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        reset: (input: ExperimentalLocalUsageResetInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalLocalUsageResetOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/localUsage/reset`,
+              body: { scope: input["scope"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 500],
+              empty: false,
             },
             requestOptions,
           ),

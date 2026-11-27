@@ -357,6 +357,41 @@ export type ArtifactID = string
 
 export type ArtifactTime = { created: number; updated: number }
 
+export type EgressFailoverEvent = { from: string; to: string | null; status: number; at: number }
+
+export type EgressProxy = {
+  url: string
+  label: string
+  tier: "encrypted" | "public" | "custom"
+  provider?: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom"
+  weight: number
+  healthy: boolean
+}
+
+export type EgressSpoofState = {
+  enabled: boolean
+  userAgent: string | null
+  userAgents: Array<string>
+  acceptLanguage: string
+}
+
+export type EgressProxyStats = {
+  label: string
+  attempts: number
+  failures: number
+  quotaState: "ok" | "cooling" | "spent"
+  quotaUntil: number | null
+}
+
+export type EgressExit = {
+  ip: string | null
+  country: string | null
+  via: string | null
+  tier: "encrypted" | "public" | "custom" | null
+  quotaState: "ok" | "cooling" | "spent"
+  ms: number
+}
+
 export type MachineInfo = {
   id: string
   online: boolean
@@ -367,6 +402,32 @@ export type MachineInfo = {
 }
 
 export type MachineReach = { type: "url"; url: string }
+
+export type UsageLocalCounters = {
+  sessions: number
+  cost: number
+  tokensInput: number
+  tokensOutput: number
+  tokensReasoning: number
+  tokensCacheRead: number
+  tokensCacheWrite: number
+}
+
+export type UsageLocalWindowStats = { requests: number; tokens: number; cost: number }
+
+export type UsageLocalModelWindow = {
+  model: string
+  hourlyRequests: number
+  hourlyTokens: number
+  dailyRequests: number
+  dailyTokens: number
+}
+
+export type UsageLocalSnapshot = { path: string; bytes: number }
+
+export type UsageLocalScope = "counters" | "history" | "all"
+
+export type UsageLocalCleared = { table: string; rows: number }
 
 export type ReferenceGitSource = { type: "git"; repository: string; branch?: string }
 
@@ -1037,11 +1098,46 @@ export type ArtifactInfo = {
   time: ArtifactTime
 }
 
+export type EgressState = {
+  enabled: boolean
+  active: string | null
+  activeTier: "encrypted" | "public" | "custom" | null
+  activeProvider: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom" | null
+  standbyProvider: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom" | null
+  standbyReady: boolean
+  warpPoolSize: number
+  autoRotate429: boolean
+  lastFailover: EgressFailoverEvent | null
+  country: string | null
+  strategy: "sticky" | "rotate" | "random"
+  torBridges: boolean
+  proxies: Array<EgressProxy>
+  spoof: EgressSpoofState
+  stickyTTL: number
+  maxAttempts: number
+  stats: { attempts: number; failures: number; failovers: number; proxies: Array<EgressProxyStats> }
+}
+
 export type MachineInvite = {
   name: string
   join: string
   expires: number
   reach: Array<MachineReach | { type: "iroh" }>
+}
+
+export type UsageLocalRecent = {
+  hourly: UsageLocalWindowStats
+  daily: UsageLocalWindowStats
+  models: Array<UsageLocalModelWindow>
+}
+
+export type UsageLocalResetResult = {
+  scope: UsageLocalScope
+  cleared: Array<UsageLocalCleared>
+  countersUpdated: number
+  before: UsageLocalCounters
+  after: UsageLocalCounters
+  snapshot?: UsageLocalSnapshot | undefined
 }
 
 export type VcsInfo = { provider?: string; branch: VcsBranch }
@@ -1185,6 +1281,7 @@ export type GenerateImageResult = {
 
 export type SessionInboxUserPayload = {
   text: string
+  system?: string
   files?: Array<PromptFileAttachment>
   agents?: Array<PromptAgentAttachment>
   skills?: Array<PromptSkillAttachment>
@@ -1196,6 +1293,7 @@ export type SessionMessageUser = {
   metadata?: { [x: string]: JsonValue }
   time: { created: number }
   text: string
+  system?: string
   files?: Array<PromptFileAttachment>
   agents?: Array<PromptAgentAttachment>
   skills?: Array<PromptSkillAttachment>
@@ -1204,6 +1302,7 @@ export type SessionMessageUser = {
 
 export type SessionInboxUserPayload1 = {
   text: string
+  system?: string
   files?: Array<PromptFileAttachment>
   agents?: Array<PromptAgentAttachment>
   skills?: Array<PromptSkillAttachment>
@@ -1237,6 +1336,16 @@ export type FormState =
   | { status: "pending" }
   | { status: "answered"; answer: FormAnswer }
   | { status: "cancelled"; message?: string }
+
+export type SessionRevived = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "session.revived"
+  durable: { aggregateID: string; seq: EventSeq; version: 1 }
+  location?: LocationRef
+  data: { sessionID: SessionID; oldID: SessionID; publicID: string }
+}
 
 export type SessionAgentSelected = {
   id: EventID
@@ -2344,6 +2453,13 @@ export type AutomationTrigger =
 
 export type ArtifactContent = { info: ArtifactInfo; files: { [x: string]: string } }
 
+export type UsageLocalInfo = {
+  counters: UsageLocalCounters
+  sessionsWithUsage: number
+  backups: string
+  recent?: UsageLocalRecent | undefined
+}
+
 export type SessionInboxMove = {
   id: SessionMessageID
   sessionID: SessionID
@@ -2425,6 +2541,7 @@ export type ModelInfo = {
 
 export type SessionInfo = {
   id: SessionID
+  publicID?: string
   parentID?: SessionID
   fork?: { sessionID: SessionID; boundary: SessionForkBoundary }
   projectID: ProjectID
@@ -2451,6 +2568,7 @@ export type SessionCreated = {
   location?: LocationRef
   data: {
     sessionID: SessionID
+    publicID?: string
     projectID: ProjectID
     location: LocationRef
     subpath?: RelativePath
@@ -2936,6 +3054,7 @@ export type IntegrationInfo = {
 
 export type SessionEventDurable =
   | SessionCreated
+  | SessionRevived
   | SessionAgentSelected
   | SessionModelSelected
   | SessionMoved
@@ -2994,6 +3113,7 @@ export type V2Event =
   | ModelUpdated
   | AgentUpdated
   | SessionCreated
+  | SessionRevived
   | SessionAgentSelected
   | SessionModelSelected
   | SessionMoved
@@ -3558,6 +3678,7 @@ export type SessionPromptInput = {
   readonly sessionID: string
   readonly id?: string | null | undefined
   readonly text: string
+  readonly system?: string | undefined
   readonly files?:
     | ReadonlyArray<{
         readonly uri: string
@@ -3590,6 +3711,7 @@ export type SessionCommandInput = {
   readonly sessionID: string
   readonly name: string
   readonly text: string
+  readonly system?: string | undefined
   readonly files?:
     | ReadonlyArray<{
         readonly uri: string
@@ -3968,6 +4090,7 @@ export type ExperimentalSessionStatsOutput = { data: SessionStatsInfo }["data"]
 export type ExperimentalSessionImportInput = {
   readonly info: {
     readonly id: string
+    readonly publicID?: string
     readonly parentID?: string
     readonly fork?: {
       readonly sessionID: string
@@ -4026,6 +4149,21 @@ export type ExperimentalSessionImportOutput = { data: SessionInfo }["data"]
 export type ExperimentalSessionExportInput = { readonly sessionID: string; readonly sanitize?: boolean | undefined }
 
 export type ExperimentalSessionExportOutput = { data: SessionTransferData }["data"]
+
+export type ExperimentalSessionHealthInput = { readonly sessionID: string }
+
+export type ExperimentalSessionHealthOutput = { poisoned: boolean; staleModel: boolean; claimed: boolean }
+
+export type ExperimentalSessionReviveInput = { readonly sessionID: string }
+
+export type ExperimentalSessionReviveOutput = {
+  sessionID: SessionID
+  oldID: SessionID
+  publicID: string
+  refusals: number
+  messages: number
+  refs: number
+}
 
 export type ExperimentalSessionSkillInput = {
   readonly sessionID: string
@@ -4538,6 +4676,7 @@ export type EventSubscribeInput = {
         | "model.updated"
         | "agent.updated"
         | "session.created"
+        | "session.revived"
         | "session.agent.selected"
         | "session.model.selected"
         | "session.moved"
@@ -4851,6 +4990,81 @@ export type ExperimentalArtifactsViewInput = {
 
 export type ExperimentalArtifactsViewOutput = globalThis.Uint8Array
 
+export type ExperimentalEgressSelectInput = {
+  readonly mode: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom"
+  readonly url?: string | undefined
+  readonly bridges?: boolean | undefined
+  readonly country?: string | null | undefined
+  readonly standby?: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom" | null | undefined
+}
+
+export type ExperimentalEgressSelectOutput = EgressState
+
+export type ExperimentalEgressRefreshOutput = { state: EgressState; exit: EgressExit; changed: boolean | null }
+
+export type ExperimentalEgressGetOutput = EgressState
+
+export type ExperimentalEgressResetOutput = EgressState
+
+export type ExperimentalEgressUpdateInput = {
+  readonly strategy?: "sticky" | "rotate" | "random" | undefined
+  readonly stickyTTL?: number | undefined
+  readonly maxAttempts?: number | undefined
+  readonly torBridges?: boolean | undefined
+  readonly country?: string | null | undefined
+  readonly standbyProvider?: "tor" | "warp" | "psiphon" | "lantern" | "i2p" | "vpngate" | "ipv6" | "custom" | null | undefined
+  readonly warpPoolSize?: number | undefined
+  readonly autoRotate429?: boolean | undefined
+  readonly spoof?:
+    | {
+        readonly enabled?: boolean | undefined
+        readonly userAgent?: string | null | undefined
+        readonly acceptLanguage?: string | undefined
+        readonly userAgents?: ReadonlyArray<string> | undefined
+      }
+    | undefined
+}
+
+export type ExperimentalEgressUpdateOutput = EgressState
+
+export type ExperimentalEgressProxyInput = { readonly url: string }
+
+export type ExperimentalEgressProxyOutput = EgressState
+
+export type ExperimentalEgressDisconnectInput = { readonly url: string }
+
+export type ExperimentalEgressDisconnectOutput = EgressState
+
+export type ExperimentalEgressPublicFeedInput = {
+  readonly feed?: "geonode" | "proxyscrape" | "all" | undefined
+  readonly limit?: number | undefined
+}
+
+export type ExperimentalEgressPublicFeedOutput = EgressState
+
+export type ExperimentalEgressIpOutput = EgressExit
+
+export type EgressSupportCheck = {
+  platform: string
+  supported: boolean
+  ipv6Enabled: boolean
+  ipv6Addresses: Array<string>
+  disabledAdapters: Array<string>
+  enableCommand: string | null
+  vpnDetected: boolean
+  vpnAdapters: Array<string>
+  exitIp: string | null
+  exitIsp: string | null
+  exitAsn: string | null
+  exitIsHosting: boolean
+  exitIsProxy: boolean
+  reasons: Array<string>
+}
+
+export type ExperimentalEgressSupportOutput = EgressSupportCheck
+export type ExperimentalEgressEnableIpv6Input = { readonly adapter?: string | undefined }
+export type ExperimentalEgressEnableIpv6Output = EgressSupportCheck
+
 export type ExperimentalJobListInput = {
   readonly sessionID?: string | undefined
   readonly kind?: ("shell" | "subagent" | "image" | "video" | "codemode") | undefined
@@ -4877,6 +5091,14 @@ export type ExperimentalMachineAddOutput = { data: MachineInvite }["data"]
 export type ExperimentalMachineRemoveInput = { readonly name: string }
 
 export type ExperimentalMachineRemoveOutput = void
+
+export type ExperimentalLocalUsageLocalOutput = UsageLocalInfo
+
+export type ExperimentalLocalUsageExportOutput = UsageLocalSnapshot
+
+export type ExperimentalLocalUsageResetInput = { readonly scope: "counters" | "history" | "all" }
+
+export type ExperimentalLocalUsageResetOutput = UsageLocalResetResult
 
 export type ShellListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
