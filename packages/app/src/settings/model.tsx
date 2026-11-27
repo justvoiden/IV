@@ -8,6 +8,22 @@ import { persisted } from "@/runtime/persistence/storage"
 import { Persistence } from "@/runtime/persistence/schema"
 import { usePlatform } from "@/runtime/platform/platform"
 import { ScopedKey, type ServerScope } from "@/runtime/server/scope"
+import { uuid } from "@opencode/util/uuid"
+import {
+  activePreset,
+  activeRules,
+  RULES_DEFAULT,
+  RULES_MAX_CONTENT,
+  RULES_MAX_NAME,
+  RULES_MAX_PRESETS,
+  rulesSystem,
+  type RulesPreset,
+} from "@/composer/rules"
+
+let activeRulesSystemText: string | undefined
+export function getActiveRulesSystem(): string | undefined {
+  return activeRulesSystemText
+}
 
 export type Settings = typeof settingsSchema.Type
 
@@ -160,9 +176,13 @@ const appearanceSchema = Persistence.struct({
   reduceMotion: Schema.Literals(["system", "on", "off"]),
 })
 
+export const permissionModes = ["supervised", "edits", "auto", "full"] as const
+export type PermissionMode = (typeof permissionModes)[number]
+
 const permissionsSchema = Persistence.struct({
   // The default for every project.
   autoApprove: Schema.Boolean,
+  mode: Persistence.optional(Schema.Literals(["supervised", "edits", "auto", "full"])),
   // Projects that override the default, keyed by server scope and project ID. Absent projects use the default.
   autoApproveProjects: Persistence.record(
     Schema.Boolean.pipe(Schema.catchDecoding(() => Effect.succeed(Option.none()))),
@@ -195,6 +215,18 @@ const soundsSchema = Persistence.struct({
   interfaceEnabled: Schema.optional(Schema.Boolean),
 })
 
+const rulesPresetSchema = Persistence.struct({
+  id: Schema.String,
+  name: Schema.String,
+  content: Schema.String,
+})
+
+const rulesSchema = Persistence.struct({
+  enabled: Persistence.optional(Schema.Boolean),
+  content: Persistence.optional(Schema.String),
+  presets: Persistence.array(rulesPresetSchema),
+})
+
 export const settingsSchema = Persistence.struct({
   general: generalSchema,
   // Owned by the details plugin, which copies it out once; kept so settings rewrites cannot drop it first.
@@ -207,6 +239,7 @@ export const settingsSchema = Persistence.struct({
   workspaces: workspacesSchema,
   notifications: notificationsSchema,
   sounds: soundsSchema,
+  rules: Persistence.optional(rulesSchema),
 })
 
 function storedTimelineCategory(category: TimelineCategory) {
@@ -336,6 +369,7 @@ export const defaultSettings: Settings = {
     errors: "nope-03",
     interfaceEnabled: true,
   },
+  rules: { presets: [] },
 }
 
 function withFallback<T>(read: () => T | undefined, fallback: T) {
@@ -411,6 +445,11 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
       () => store.permissions?.autoApprove,
       defaultSettings.permissions.autoApprove,
     )
+    const permissionMode = withFallback(() => store.permissions?.mode, "auto" as PermissionMode)
+    const rulesEnabled = withFallback(() => store.rules?.enabled, false)
+    createEffect(() => {
+      activeRulesSystemText = rulesEnabled() ? rulesSystem(activeRules(store.rules?.content)) : undefined
+    })
 
     // A project's explicit choice, or undefined when it uses the default.
     const autoApproveOverride = (project: ScopedKey | undefined) =>
@@ -562,6 +601,10 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         },
       },
       permissions: {
+        mode: permissionMode,
+        setMode(value: PermissionMode) {
+          setStore("permissions", "mode", value)
+        },
         autoApproveDefault,
         setAutoApproveDefault(value: boolean) {
           setStore("permissions", "autoApprove", value)
@@ -670,6 +713,56 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         ),
         setInterfaceEnabled(value: boolean) {
           setStore("sounds", "interfaceEnabled", value)
+        },
+      },
+      rules: {
+        enabled: withFallback(() => store.rules?.enabled, false),
+        setEnabled(value: boolean) {
+          setStore("rules", (current) => ({ ...defaultSettings.rules, ...current, enabled: value }))
+        },
+        default: RULES_DEFAULT,
+        content: (): string => activeRules(store.rules?.content),
+        setContent(value: string) {
+          if (value.length > RULES_MAX_CONTENT) throw new Error(`rules text exceeds ${RULES_MAX_CONTENT} characters`)
+          setStore("rules", (current) => ({ ...defaultSettings.rules, ...current, content: value }))
+        },
+        resetContent() {
+          setStore(
+            "rules",
+            produce((draft) => {
+              if (draft) delete draft.content
+            }),
+          )
+        },
+        presets: (): readonly RulesPreset[] => store.rules?.presets ?? [],
+        activePreset: () => activePreset(store.rules?.content, store.rules?.presets ?? []),
+        savePreset(name: string, value?: string) {
+          const trimmed = name.trim()
+          if (!trimmed) throw new Error("preset name is required")
+          if (trimmed.length > RULES_MAX_NAME) throw new Error(`preset name exceeds ${RULES_MAX_NAME} characters`)
+          const content = value ?? activeRules(store.rules?.content)
+          if (content.length > RULES_MAX_CONTENT) throw new Error(`rules text exceeds ${RULES_MAX_CONTENT} characters`)
+          const presets = store.rules?.presets ?? []
+          const existing = presets.find((preset) => preset.name.toLowerCase() === trimmed.toLowerCase())
+          if (!existing && presets.length >= RULES_MAX_PRESETS)
+            throw new Error(`preset limit is ${RULES_MAX_PRESETS}`)
+          const preset: RulesPreset = existing ? { ...existing, name: trimmed, content } : { id: uuid(), name: trimmed, content }
+          setStore("rules", (current) => ({
+            ...defaultSettings.rules,
+            ...current,
+            content,
+            presets: existing
+              ? (current?.presets ?? []).map((item) => (item.id === existing.id ? preset : item))
+              : [...(current?.presets ?? []), preset],
+          }))
+          return preset.id
+        },
+        deletePreset(id: string) {
+          setStore("rules", (current) => ({
+            ...defaultSettings.rules,
+            ...current,
+            presets: (current?.presets ?? []).filter((preset) => preset.id !== id),
+          }))
         },
       },
     }

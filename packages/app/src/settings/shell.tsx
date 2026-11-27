@@ -9,8 +9,10 @@ import type { LocalProject } from "@/shell/state/layout"
 import { DialogServer } from "@/servers/connect/dialog"
 import { LocationProvider } from "@/workspaces/location"
 import { SettingsGeneral } from "./general/general"
+import { LocalUsageSection } from "./general/local-usage"
 import { SettingsAppearance } from "./appearance/appearance"
 import { experimentalSettingsAvailable, SettingsExperimental } from "./experimental/experimental"
+import { SettingsIii as SettingsIvy } from "./ivy/ivy"
 import { SettingsKeybinds } from "./keybinds/keybinds"
 import { SettingsNotifications } from "./notifications/notifications"
 import { SettingsProviders } from "./providers/providers"
@@ -43,6 +45,7 @@ const rootClientTabs = [
 ] as const
 
 const serverTabs = [
+  { value: "ivy", icon: pageIcons.ivy, label: "settings.tab.ivy" },
   { value: "providers", icon: pageIcons.providers, label: "settings.providers.title" },
   { value: "models", icon: pageIcons.models, label: "settings.models.title" },
   { value: "extensions", icon: pageIcons.extensions, label: "settings.tab.extensions" },
@@ -52,6 +55,7 @@ const serverTabs = [
 
 // The heading of each per-server page, which its unreachable state keeps.
 const serverPages = {
+  ivy: { title: "settings.tab.ivy", description: "settings.ivy.description" },
   providers: { title: "settings.providers.title", description: "settings.providers.description" },
   models: { title: "settings.models.title", description: "settings.models.description" },
   extensions: { title: "settings.tab.extensions", description: "settings.extensions.description" },
@@ -251,6 +255,15 @@ function RootSettings() {
     >
       <SettingsPanel value="general">
         <SettingsGeneral />
+        <Show when={reachable()} keyed>
+          {(server) => (
+            <SettingsServerDataScope server={server}>
+              <div class="settings-tab-body pt-0">
+                <LocalUsageSection />
+              </div>
+            </SettingsServerDataScope>
+          )}
+        </Show>
       </SettingsPanel>
       <SettingsPanel value="appearance">
         <SettingsAppearance />
@@ -294,6 +307,9 @@ function RootSettings() {
       >
         {(server) => (
           <SettingsServerDataScope server={server}>
+            <SettingsPanel value="ivy">
+              <SettingsIvy />
+            </SettingsPanel>
             <SettingsPanel value="providers">
               <SettingsProviders
                 directory={undefined}

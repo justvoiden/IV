@@ -16,6 +16,7 @@ import { buildPromptRequest, commentMentions, noteComment, quoteComment } from "
 import { getDirectory, getFilename } from "@opencode/util/path"
 import { setCursorPosition } from "./editor/dom"
 import { blobDataUrl, resolveBlobUrl } from "@/runtime/persistence/drafts"
+import { getActiveRulesSystem } from "@/settings/model"
 import type { ModelSelection } from "@/providers/models/selection"
 import {
   composerSubmitTarget,
@@ -978,11 +979,13 @@ async function admitPrompt(
   // A retried admission reuses the first commit rather than switching again.
   let committed: Promise<unknown> | undefined
 
+  const system = getActiveRulesSystem()
   const admission = {
     id: value.id,
     sessionID: session.id,
     delivery: value.delivery,
     text: request.text,
+    ...(system ? { system } : {}),
     files: request.files.map((file) => ({
       uri: file.uri,
       name: file.name,

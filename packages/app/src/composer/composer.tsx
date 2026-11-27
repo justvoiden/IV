@@ -1,16 +1,19 @@
-import { Show, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js"
+import { For, Show, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { createMediaQuery } from "@solid-primitives/media"
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Icon } from "@opencode/ui/icon"
+import { IconButton } from "@opencode/ui/icon-button"
 import { Keybind } from "@opencode/ui/keybind"
+import { Menu } from "@opencode/ui/menu"
 import { Slash } from "@opencode/ui/slash"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { ComposerEditor } from "./editor/editor"
 import { DialogSelectModel, ModelSelectorDrawer } from "@/providers/models/select-dialog"
 import { DialogSelectModelUnpaid } from "@/providers/models/unpaid"
 import { formatKeybind, useCommand } from "@/shell/commands/command"
+import { permissionModes, useSettings, type PermissionMode } from "@/settings/model"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { ComposerModel } from "./model"
 import type { ComposerModelLabel } from "./model-label"
@@ -20,6 +23,13 @@ import {
   transitionModelChip,
   type ModelChipEvent,
 } from "./model-chip-machine"
+
+const permissionIcons = {
+  supervised: "outline-eye",
+  edits: "pencil-line",
+  auto: "bolt",
+  full: "shield",
+} as const
 
 export function Composer(props: {
   class?: string
@@ -31,6 +41,7 @@ export function Composer(props: {
   const dialog = useDialog()
   const command = useCommand()
   const language = useLanguage()
+  const settings = useSettings()
 
   const modelName = () => {
     const preview = props.model.model.preview
@@ -73,17 +84,70 @@ export function Composer(props: {
         exitShellKeybind={[formatKeybind("esc", language.t)]}
         suggestionBoundary={props.suggestionBoundary}
         modelControl={
-          <ComposerModelControl
-            loading={props.model.model.loading}
-            preview={!!props.model.model.preview}
-            paid={props.model.model.paid}
-            title={language.t("command.model.choose")}
-            keybind={command.keybindParts("model.choose")}
-            model={props.model.model.selection}
-            label={modelLabel()}
-            onClose={props.model.restoreFocus}
-            onUnpaidClick={() => dialog.show(() => <DialogSelectModelUnpaid model={props.model.model.selection} />)}
-          />
+          <div class="flex items-center gap-0.5">
+            <Tooltip
+              placement="top"
+              value={`${language.t("composer.permissions.label")}: ${language.t(`composer.permissions.${settings.permissions.mode()}`)}`}
+            >
+              <Menu gutter={6} modal={false} placement="top-start">
+                <Menu.Trigger
+                  as={IconButton}
+                  type="button"
+                  icon={<Icon name={permissionIcons[settings.permissions.mode()]} />}
+                  variant="ghost-muted"
+                  size="large"
+                  aria-label={`${language.t("composer.permissions.label")}: ${language.t(`composer.permissions.${settings.permissions.mode()}`)}`}
+                />
+                <Menu.Portal>
+                  <Menu.Content class="!min-w-0">
+                    <Menu.RadioGroup
+                      value={settings.permissions.mode()}
+                      onChange={(value) => settings.permissions.setMode(value as PermissionMode)}
+                    >
+                      <For each={[...permissionModes]}>
+                        {(mode) => (
+                          <Menu.RadioItem value={mode} class="!gap-6" closeOnSelect>
+                            <span class="flex items-center gap-2">
+                              <Icon name={permissionIcons[mode]} size="small" />
+                              {language.t(`composer.permissions.${mode}`)}
+                            </span>
+                          </Menu.RadioItem>
+                        )}
+                      </For>
+                    </Menu.RadioGroup>
+                  </Menu.Content>
+                </Menu.Portal>
+              </Menu>
+            </Tooltip>
+            <ComposerModelControl
+              loading={props.model.model.loading}
+              preview={!!props.model.model.preview}
+              paid={props.model.model.paid}
+              title={language.t("command.model.choose")}
+              keybind={command.keybindParts("model.choose")}
+              model={props.model.model.selection}
+              label={modelLabel()}
+              onClose={props.model.restoreFocus}
+              onUnpaidClick={() => dialog.show(() => <DialogSelectModelUnpaid model={props.model.model.selection} />)}
+            />
+            <Tooltip placement="top" value={language.t("settings.rules.description")}>
+              <Button
+                type="button"
+                data-slot="composer-rules-toggle"
+                variant="ghost-muted"
+                size="normal"
+                aria-pressed={settings.rules.enabled()}
+                class="justify-start ![font-weight:440]"
+                classList={{
+                  "!bg-v2-background-bg-layer-02 !text-v2-text-text-base": settings.rules.enabled(),
+                }}
+                onClick={() => settings.rules.setEnabled(!settings.rules.enabled())}
+              >
+                <Icon name="sliders" size="small" class="shrink-0" />
+                <span class="leading-5">{language.t("settings.rules.title")}</span>
+              </Button>
+            </Tooltip>
+          </div>
         }
       />
     </div>

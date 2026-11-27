@@ -5,6 +5,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { SettingsList } from "@/settings/list"
 import { useSettings } from "@/settings/model"
 import { SettingsRow } from "@/settings/row"
+import { RulesSettings } from "@/settings/rules"
 import "@/settings/settings.css"
 
 export const experimentalSettingsAvailable = true
@@ -87,6 +88,7 @@ export const SettingsExperimental: Component = () => {
             </SettingsRow>
           </SettingsList>
         </div>
+        <RulesSettings />
       </div>
     </>
   )

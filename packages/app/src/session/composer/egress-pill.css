@@ -1,0 +1,31 @@
+[data-composer-pill][data-slot="session-egress-pill"] {
+  gap: 6px;
+  padding-inline: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-slot="session-egress-globe"] {
+  color: var(--v2-icon-icon-muted);
+
+  &[data-state="ok"] {
+    color: var(--v2-state-fg-success);
+  }
+
+  &[data-state="cooling"] {
+    color: var(--v2-state-fg-warning);
+  }
+
+  &[data-state="spent"] {
+    color: var(--v2-state-fg-danger);
+  }
+}
+
+[data-slot="session-egress-ip"] {
+  letter-spacing: -0.02px;
+  transform: translateY(-1px);
+}
+
+[data-slot="session-egress-via"] {
+  max-width: 120px;
+  color: var(--v2-text-text-muted);
+}
