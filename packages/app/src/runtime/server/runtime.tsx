@@ -29,6 +29,7 @@ import { createServerSyncContext } from "./sync"
 import { createData, createSessionRetention } from "@opencode/client/solid"
 import type { ServerScope } from "@/runtime/server/scope"
 import { createPermissionAutoApprover } from "@/session/requests/auto-approve"
+import { createPermissionMode } from "@/session/requests/permission-mode"
 import { createSessionMessageHandoffs } from "@/session/handoff"
 import { createServerNotificationState } from "@/shell/notifications/notification"
 import { createNotificationCoordinator } from "@/shell/notifications/coordinator"
@@ -258,6 +259,7 @@ function createServerController(
   })
 
   const sync = createServerSyncContext(sdk, data)
+  createPermissionMode({ sdk, data })
   const autoApprove = createPermissionAutoApprover({ sdk, data })
   onCleanup(data.on("session.deleted", (event) => sessionPreferences.forget(connKey, event.data.sessionID)))
 

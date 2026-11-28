@@ -7,7 +7,6 @@ import { Tabs } from "@opencode/ui/tabs"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Icon } from "@opencode/ui/icon"
 import { ResizeHandle } from "@opencode/ui/resize-handle"
-import { Mark } from "@opencode/ui/logo"
 import { Keybind } from "@opencode/ui/keybind"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { Menu } from "@opencode/ui/menu"
@@ -445,16 +444,7 @@ export function PaneTabs(props: {
       </Show>
       <Show when={props.placeholder && !current() && props.pane.active() === undefined}>
         <Tabs.Content value="empty" class="flex flex-col h-full overflow-hidden contain-strict">
-          {/* After + runs a primary item, its tab owns the empty pane until it arrives. The launchers list only in a
-              New tab, not in a pane with no tabs. */}
-          <Show when={!primary()}>
-            <div class="relative pt-2 flex-1 min-h-0 overflow-hidden">
-              <div class="h-full px-6 pb-42 -mt-4 flex flex-col items-center justify-center text-center gap-6">
-                <Mark class="w-14 opacity-10" />
-                <div class="text-14-regular text-text-weak max-w-56">{language.t("session.files.selectToOpen")}</div>
-              </div>
-            </div>
-          </Show>
+          <Launchers items={menu()} onChoose={target} closed={closed} />
         </Tabs.Content>
       </Show>
       {/* Kept mounted under the new tab view, so terminals and editors keep their state. */}
@@ -579,7 +569,7 @@ function AddMenu(props: { items: readonly SessionPanelMenuEntry[]; onChoose: (ke
   )
 }
 
-/** The + menu items as rows, then the session's recently closed tabs, in the new tab view. */
+/** The + menu items as minimal quiet rows, then the session's recently closed tabs. */
 function Launchers(props: {
   items: readonly SessionPanelMenuEntry[]
   onChoose: (key: string) => void
@@ -590,14 +580,16 @@ function Launchers(props: {
 
   return (
     <div class="flex-1 min-h-0 overflow-y-auto px-6">
-      <div class="mx-auto flex max-w-[560px] flex-col gap-3 pt-12 pb-10">
-        <For each={keys()}>
-          {(key) => (
-            <Show when={byKey().get(key)}>
-              {(item) => <LauncherRow item={item()} onChoose={() => props.onChoose(key)} />}
-            </Show>
-          )}
-        </For>
+      <div class="mx-auto flex min-h-full max-w-[280px] flex-col justify-center gap-4 pb-16 pt-8">
+        <div class="flex flex-col gap-0.5">
+          <For each={keys()}>
+            {(key) => (
+              <Show when={byKey().get(key)}>
+                {(item) => <LauncherRow item={item()} onChoose={() => props.onChoose(key)} />}
+              </Show>
+            )}
+          </For>
+        </div>
         <ClosedTabsSection entries={props.closed.entries} onReopen={props.closed.onReopen} />
       </div>
     </div>
@@ -611,21 +603,18 @@ function LauncherRow(props: { item: SessionPanelMenuItem; onChoose: () => void }
   return (
     <button
       type="button"
-      class="flex h-[41px] w-full items-center justify-between gap-4 rounded-[8px] border-[0.5px] border-v2-border-border-base bg-v2-background-bg-layer-01 px-3.5 text-start hover:bg-v2-background-bg-layer-02"
+      class="flex h-8 w-full items-center justify-between gap-3 rounded-md px-2 text-start text-v2-text-text-muted transition-colors hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base"
       // The new tab view stays until the tab the item opens selects itself, so nothing shows in between.
       onClick={() => {
         props.onChoose()
         props.item.run()
       }}
     >
-      <span class="flex min-w-0 items-center gap-2 text-[13px] font-[440] leading-[var(--line-height-compact)] tracking-[-0.04px]">
+      <span class="flex min-w-0 items-center gap-2.5 text-[13px] font-[440] leading-[var(--line-height-compact)] tracking-[-0.04px]">
         <Show when={props.item.icon}>
-          {(icon) => <Icon name={icon()} class="text-v2-icon-icon-muted" />}
+          {(icon) => <Icon name={icon()} size="small" class="shrink-0 opacity-75" />}
         </Show>
-        <span class="shrink-0 text-v2-text-text-base">{props.item.title}</span>
-        <Show when={props.item.description}>
-          {(description) => <span class="truncate text-v2-text-text-muted">{description()}</span>}
-        </Show>
+        <span class="truncate">{props.item.title}</span>
       </span>
       <Show when={keybind().length > 0}>
         <Keybind keys={keybind()} variant="neutral" />

@@ -33,6 +33,14 @@ export function createTabMemory(owner: Owner | null) {
 
       return entry.value
     },
+    move(from: string, to: string) {
+      if (from === to) return
+      const state = entries.get(from)
+      if (!state) return
+      remove(to)
+      entries.delete(from)
+      entries.set(to, state)
+    },
     remove,
     dispose() {
       for (const key of entries.keys()) remove(key)

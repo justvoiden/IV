@@ -30,7 +30,11 @@ export const useSessionLayout = () => {
   const currentTab = createMemo(() => {
     if (!params.id) return
 
-    return tabs.sessionTab(ServerConnection.key(serverSDK.server), params.id)
+    const server = ServerConnection.key(serverSDK.server)
+    return (
+      tabs.sessionTab(server, params.id) ??
+      ({ type: "session", server, sessionId: params.id } as const)
+    )
   })
 
   const panelKey = createMemo(() => {

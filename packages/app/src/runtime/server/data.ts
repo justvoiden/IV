@@ -4,7 +4,9 @@ import { onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
 import { uuid } from "@opencode/util/uuid"
 
-type SessionMutation = { readonly id: string; readonly type: "remove"; readonly sessionID: string }
+type SessionMutation =
+  | { readonly id: string; readonly type: "remove"; readonly sessionID: string }
+  | { readonly id: string; readonly type: "rename"; readonly oldID: string; readonly newID: string }
 
 type SendRecency = { readonly sentAt: number; readonly serverUpdatedAt: number }
 
@@ -40,6 +42,14 @@ export function createDesktopData(input: { data: Data; remove: (sessionID: strin
       recency.forget(event.data.sessionID)
       changed()
       mutation.deleted(event.data.sessionID)
+    }),
+  )
+  onCleanup(
+    input.data.on("session.revived", (event) => {
+      recency.forget(event.data.oldID)
+      mutation.renamed(event.data.oldID, event.data.sessionID)
+      changed()
+      refresh(event.data.sessionID)
     }),
   )
   // The SDK invalidates and syncs loaded sessions on execution end. Desktop also needs a fresh record for roots
@@ -255,15 +265,32 @@ export function createSessionMutations(remove: (sessionID: string) => Promise<vo
   }
 
   const append = (current: readonly SessionMutation[], next: SessionMutation) =>
-    [...current.filter((mutation) => mutation.sessionID !== next.sessionID), next].slice(-REMOVED_SESSION_LIMIT)
+    [
+      ...current.filter((mutation) =>
+        mutation.type === "remove" && next.type === "remove"
+          ? mutation.sessionID !== next.sessionID
+          : mutation.id !== next.id,
+      ),
+      next,
+    ].slice(-REMOVED_SESSION_LIMIT)
 
   return {
     apply(sessions: readonly SessionInfo[]) {
       const removed = new Set(
         store.session.flatMap((mutation) => (mutation.type === "remove" ? [mutation.sessionID] : [])),
       )
+      const renames = new Map(
+        store.session.flatMap((mutation) =>
+          mutation.type === "rename" ? [[mutation.oldID, mutation.newID] as const] : [],
+        ),
+      )
 
-      return removed.size === 0 ? [...sessions] : sessions.filter((session) => !removed.has(session.id))
+      return sessions
+        .filter((session) => !removed.has(session.id))
+        .map((session) => {
+          const newID = renames.get(session.id)
+          return newID ? { ...session, id: newID } : session
+        })
     },
     remove(sessionID: string) {
       const mutation = { id: uuid(), type: "remove" as const, sessionID }
@@ -281,6 +308,9 @@ export function createSessionMutations(remove: (sessionID: string) => Promise<vo
     // Keep the deleted session hidden: cached lists such as the Home index still hold it until they refetch.
     deleted(sessionID: string) {
       setStore("session", (current) => append(current, { id: uuid(), type: "remove", sessionID }))
+    },
+    renamed(oldID: string, newID: string) {
+      setStore("session", (current) => append(current, { id: uuid(), type: "rename", oldID, newID }))
     },
   }
 }

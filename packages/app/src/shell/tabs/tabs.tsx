@@ -95,6 +95,34 @@ export function sessionIDHasOpenTab(tabs: Tab[], server: ServerConnection.Key, s
   return !!findSessionTab(tabs, server, sessionID)
 }
 
+/** Moves a session tab to its post-revive id without adding or reordering a tab. */
+export function retargetSessionTab(
+  tabs: readonly Tab[],
+  server: ServerConnection.Key,
+  oldID: string,
+  newID: string,
+  publicID?: string,
+): { tabs: Tab[]; tab?: SessionTab; oldKey?: string; newKey?: string } {
+  const match = [oldID, publicID].filter(Boolean)
+  const index = tabs.findIndex(
+    (tab) =>
+      tab.type === "session" &&
+      tab.server === server &&
+      (match.includes(tab.sessionId) || match.includes(tab.routeSessionId ?? "")),
+  )
+  const current = tabs[index]
+  if (!current || current.type !== "session") return { tabs: [...tabs] }
+  const next: SessionTab = {
+    ...current,
+    sessionId: newID,
+    routeSessionId: match.includes(current.routeSessionId ?? "") ? undefined : current.routeSessionId,
+    routeParentId: match.includes(current.routeSessionId ?? "") ? undefined : current.routeParentId,
+  }
+  const updated = [...tabs]
+  updated[index] = next
+  return { tabs: updated, tab: next, oldKey: tabKey(current), newKey: tabKey(next) }
+}
+
 /** Whether the route shows this tab, including a session tab that shows one of its child sessions. */
 export function tabMatchesRoute(tab: Tab, route: LayoutRoute) {
   if (route.type === "draft") return tab.type === "draft" && tab.draftID === route.draftID
@@ -500,6 +528,37 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
           findSessionTab(store, server, sessionID) ??
           (current ? findSessionTab([current], server, sessionID) : undefined)
         )
+      },
+      /** Retargets the tab that shows `oldID` to the id a revive minted, keeping its position and state. */
+      retargetSessionTab(input: { server: ServerConnection.Key; oldID: string; newID: string; publicID?: string }) {
+        const result = retargetSessionTab(store, input.server, input.oldID, input.newID, input.publicID)
+        if (!result.tab || !result.oldKey || !result.newKey) return
+        memory.move(result.oldKey, result.newKey)
+        const previousInfo = info[result.oldKey]
+        const previousRegions = regions[result.oldKey]
+
+        updateClosed((stack) =>
+          stack.map((entry) =>
+            entry.tab.server === input.server &&
+            (entry.tab.sessionId === input.oldID || entry.tab.sessionId === input.publicID)
+              ? { ...entry, tab: { ...entry.tab, sessionId: input.newID } }
+              : entry,
+          ),
+        )
+
+        void startTransition(() => {
+          setStore(() => result.tabs)
+          if (previousInfo) {
+            setInfo(result.newKey!, previousInfo)
+            removeInfo(result.oldKey!)
+          }
+          if (previousRegions) {
+            setRegions(result.newKey!, previousRegions)
+            removeRegions(result.oldKey!)
+          }
+          if (recentKey() === result.oldKey) setRecentKey(result.newKey!)
+          navigate(tabHref(result.tab!))
+        })
       },
       addSessionTab: (tab: Omit<SessionTab, "type">) => {
         const next = { type: "session" as const, ...tab }

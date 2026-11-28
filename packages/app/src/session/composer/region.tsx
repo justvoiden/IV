@@ -6,7 +6,7 @@ import { isScrollKeyTarget, scrollKey, scrollKeyOwner } from "@opencode/ui/scrol
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { useNavigate } from "@solidjs/router"
 import { Match } from "effect"
-import { createEffect, createMemo, on, onCleanup, onMount, Show, type Accessor } from "solid-js"
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, type Accessor } from "solid-js"
 import { Composer } from "@/composer/composer"
 import { VoiceComposer } from "@/voice/composer"
 import { useComposerState } from "@/composer/persistence"
@@ -27,6 +27,7 @@ import type { QuoteSource } from "@/composer/quote-source"
 import type { ComposerDelivery, ComposerQuoteAnchor } from "@opencode/plugin/gui"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { requireServerKey, sessionHref } from "@/shell/routes/session"
+import { useTabs } from "@/shell/tabs/tabs"
 import { useComposerCommands } from "@/composer/commands"
 import { useSessionCommands } from "../commands/use-session-commands"
 import type { SessionModel } from "../model"
@@ -39,10 +40,20 @@ import { SessionComposerRegion } from "./session-composer-region"
 import { createSessionComposerController, type SessionComposerController } from "./controller"
 import { SessionQueuePanel } from "./queue-panel"
 import { SessionGoLimitTray } from "./go-limit-tray"
-import { SessionFreeLimitPanel, useFreeLimit } from "./free-limit-panel"
 import { reuseActivityItems, SessionActivityChips, type SessionActivityItem } from "./activity-chips"
 import { SessionComposerLane, useComposerLaneAlignment } from "./composer-lane"
+import { SessionEgressPill } from "./egress-pill"
+import {
+  CONTINUATION_LIMIT,
+  recordRevive,
+  recoveryCount,
+  resetRecovery,
+  runSingleRevive,
+} from "./free-limit-recovery"
+import { SessionRenewPill } from "./renew-pill"
 import { SessionTodoPill } from "./todo-pill"
+import { autoRenewEnabled } from "@/egress/auto-renew"
+import { useEgressController } from "@/egress/controller"
 import { sessionTodos, todoFinished } from "./todos"
 import { useOpenSessionRoute } from "../session-identity-header"
 import { resolveSessionComposerSelection } from "./selection"
@@ -65,12 +76,14 @@ export function createActiveSessionRegion(input: {
 }) {
   const command = useCommand()
   const data = useData()
+  const egress = useEgressController()
   const server = useServerSDK()
   const dialog = useDialog()
   const language = useLanguage()
   const local = useLocal()
   const location = useWorkspaceLocation()
   const navigate = useNavigate()
+  const tabs = useTabs()
   const platform = usePlatform()
   const prompt = useComposerState()
   const state = createSessionRequestModel()
@@ -258,6 +271,43 @@ export function createActiveSessionRegion(input: {
 
       if (!sessionID || event.data.sessionID !== sessionID) return
 
+      if (
+        autoRenewEnabled() &&
+        (type === "provider.free-limit" || type === "provider.go-limit") &&
+        !recalled.has(event.data.assistantMessageID)
+      ) {
+        recalled.add(event.data.assistantMessageID)
+        if (recoveryCount(sessionID) < CONTINUATION_LIMIT) {
+          void (async () => {
+            try {
+              if (egress.pool()?.enabled) await egress.refresh().catch(() => undefined)
+              const result = await runSingleRevive(sessionID, () =>
+                server.api.experimental.session.revive({ sessionID }),
+              )
+              recordRevive(sessionID, result.sessionID)
+              checkedHealth.add(result.sessionID)
+              const serverKey = requireServerKey(input.session.identity.params.serverKey)
+              tabs.retargetSessionTab({
+                server: serverKey,
+                oldID: result.oldID,
+                newID: result.sessionID,
+                publicID: result.publicID,
+              })
+              showToast({ variant: "success", title: language.t("session.renew.done") })
+              navigate(sessionHref(serverKey, result.sessionID))
+              await server.api.session
+                .prompt({ sessionID: result.sessionID, text: "Continue where you left off." })
+                .catch(() => undefined)
+            } catch {
+              showToast({ title: language.t("session.renew.limit") })
+            }
+          })()
+          return
+        }
+        showToast({ title: language.t("session.renew.limit") })
+        return
+      }
+
       if (type !== "provider.free-limit" && type !== "provider.go-limit") return
 
       if (recalled.has(event.data.assistantMessageID)) return
@@ -286,6 +336,34 @@ export function createActiveSessionRegion(input: {
       }
     }),
   )
+
+  const checkedHealth = new Set<string>()
+  createEffect(() => {
+    const id = input.session.identity.params.id
+    if (!id || checkedHealth.has(id)) return
+    checkedHealth.add(id)
+    void server.api.experimental.session
+      .health({ sessionID: id })
+      .then((health) => {
+        if (!health.poisoned) return
+        return runSingleRevive(id, () => server.api.experimental.session.revive({ sessionID: id })).then((revived) => {
+          recordRevive(id, revived.sessionID)
+          checkedHealth.add(revived.sessionID)
+          const serverKey = requireServerKey(input.session.identity.params.serverKey)
+          tabs.retargetSessionTab({
+            server: serverKey,
+            oldID: revived.oldID,
+            newID: revived.sessionID,
+            publicID: revived.publicID,
+          })
+          showToast({ variant: "success", title: language.t("session.renew.done") })
+          navigate(sessionHref(serverKey, revived.sessionID))
+        })
+      })
+      .catch(() => undefined)
+  })
+
+  onCleanup(server.event.on("session.step.ended", (event) => resetRecovery(event.data.sessionID)))
 
   const notifyFailed = () => {
     showToast({ title: language.t("common.requestFailed") })
@@ -558,6 +636,36 @@ export function ActiveSessionComposerRegion(props: {
   }
 
   const providers = useProviders(() => props.session.data.info()?.location.directory)
+  const navigate = useNavigate()
+  const tabs = useTabs()
+  const [renewing, setRenewing] = createSignal(false)
+
+  const renew = async () => {
+    const id = props.session.identity.params.id
+    if (!id || renewing()) return
+    setRenewing(true)
+    try {
+      const revived = await runSingleRevive(id, () => server.api.experimental.session.revive({ sessionID: id }))
+      recordRevive(id, revived.sessionID)
+      const serverKey = requireServerKey(props.session.identity.params.serverKey)
+      tabs.retargetSessionTab({
+        server: serverKey,
+        oldID: revived.oldID,
+        newID: revived.sessionID,
+        publicID: revived.publicID,
+      })
+      showToast({ variant: "success", title: language.t("session.renew.done") })
+      navigate(sessionHref(serverKey, revived.sessionID))
+    } catch (error: unknown) {
+      showToast({
+        variant: "error",
+        title: language.t("session.renew"),
+        description: error instanceof Error ? error.message : String(error),
+      })
+    } finally {
+      setRenewing(false)
+    }
+  }
 
   const modelLabels = createMemo(() =>
     composerModelLabels(
@@ -592,8 +700,6 @@ export function ActiveSessionComposerRegion(props: {
 
     return props.session.data.info()?.outcome
   }
-
-  const freeLimit = useFreeLimit(() => props.model.composer.model.paid)
 
   return (
     <SessionComposerRegion
@@ -631,6 +737,8 @@ export function ActiveSessionComposerRegion(props: {
             <Show when={todosVisible()}>
               <SessionTodoPill todos={todos()} />
             </Show>
+            <SessionEgressPill />
+            <SessionRenewPill busy={renewing} onRenew={() => void renew()} />
             <SessionPluginPills session={props.view()} screen={props.screen} alignment={alignment} />
           </SessionComposerLane>
           <SessionQueuePanel queue={props.model.queue} hidden={props.model.region.state.blocked()} />
@@ -648,24 +756,14 @@ export function ActiveSessionComposerRegion(props: {
             // The container for the composer's `cqw` caps: only the composer re-evaluates as a panel beside it
             // animates the chat's width.
             <div class="@container">
-              <Show
-                when={!freeLimit.active()}
-                fallback={
-                  <SessionFreeLimitPanel
-                    resetAt={freeLimit.resetAt()}
-                    selection={() => props.model.composer.model.selection}
-                  />
-                }
-              >
-                <VoiceComposer session={props.session.data.info()}>
-                  <Composer
-                    model={props.model.composer}
-                    borderUnderlay
-                    readOnly={props.model.queue.undoing()}
-                    suggestionBoundary={props.suggestionBoundary}
-                  />
-                </VoiceComposer>
-              </Show>
+              <VoiceComposer session={props.session.data.info()}>
+                <Composer
+                  model={props.model.composer}
+                  borderUnderlay
+                  readOnly={props.model.queue.undoing()}
+                  suggestionBoundary={props.suggestionBoundary}
+                />
+              </VoiceComposer>
             </div>
           }
         >
