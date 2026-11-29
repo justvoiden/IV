@@ -86,14 +86,17 @@ jobs:
           OPENCODE_CHANNEL: prod
           OPENCODE_TARGET: windows-x64
           OPENCODE_VERSION: ${{ steps.meta.outputs.version }}
-        run: bun run --cwd packages/desktop pack
+        run: |
+          bun run --cwd packages/desktop pack
+          if (Test-Path "dist/unpacked-app") { Remove-Item -Recurse -Force "dist/unpacked-app" }
+          Move-Item -Path "dist/desktop/app" -Destination "dist/unpacked-app"
 
       - name: Build NSIS Setup.exe
         env:
           OPENCODE_CHANNEL: prod
           OPENCODE_TARGET: windows-x64
           OPENCODE_VERSION: ${{ steps.meta.outputs.version }}
-          OPENCODE_DESKTOP_APP: ../../dist/desktop/app
+          OPENCODE_DESKTOP_APP: ${{ github.workspace }}/dist/unpacked-app
         run: bun run --cwd packages/desktop pack
 
       - name: Stage release artifacts
