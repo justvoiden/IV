@@ -1,0 +1,129 @@
+name: Build Windows Setup
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (defaults to packages/desktop/package.json)"
+        required: false
+        default: ""
+      create_release:
+        description: "Publish/update GitHub Release with Setup.exe"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Windows x64 Setup.exe
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - name: Resolve version
+        id: meta
+        run: |
+          $ver = "${{ inputs.version }}"
+          if (-not $ver) {
+            if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -match '^v(.+)$') {
+              $ver = $Matches[1]
+            } else {
+              $pkg = Get-Content "packages/desktop/package.json" -Raw | ConvertFrom-Json
+              $ver = $pkg.version
+            }
+          }
+          $tag = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME } else { "v$ver" }
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Building IV $ver ($tag)"
+
+      - name: Install dependencies
+        run: bun install --no-progress
+
+      - name: Build CLI (windows-x64 baseline)
+        env:
+          OPENCODE_CHANNEL: prod
+          OPENCODE_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          bun run --cwd packages/cli build -- --single --baseline
+          $dist = "packages/cli/dist"
+          $want = Join-Path $dist "cli-windows-x64-baseline"
+          if (-not (Test-Path $want)) {
+            $found = Get-ChildItem -Path $dist -Directory | Where-Object { $_.Name -like "*windows-x64*" } | Select-Object -First 1
+            if (-not $found) { throw "No windows-x64 CLI build found under $dist" }
+            Copy-Item -Path $found.FullName -Destination $want -Recurse -Force
+          }
+
+      - name: Prepare desktop resources
+        run: |
+          New-Item -ItemType Directory -Force -Path "packages/desktop/resources/network" | Out-Null
+
+      - name: Build desktop
+        env:
+          OPENCODE_CHANNEL: prod
+          OPENCODE_TARGET: windows-x64
+          OPENCODE_VERSION: ${{ steps.meta.outputs.version }}
+        run: bun run --cwd packages/desktop build
+
+      - name: Pack unpacked Windows app
+        env:
+          OPENCODE_CHANNEL: prod
+          OPENCODE_TARGET: windows-x64
+          OPENCODE_VERSION: ${{ steps.meta.outputs.version }}
+        run: bun run --cwd packages/desktop pack
+
+      - name: Build NSIS Setup.exe
+        env:
+          OPENCODE_CHANNEL: prod
+          OPENCODE_TARGET: windows-x64
+          OPENCODE_VERSION: ${{ steps.meta.outputs.version }}
+          OPENCODE_DESKTOP_APP: ../../dist/desktop/app
+        run: bun run --cwd packages/desktop pack
+
+      - name: Stage release artifacts
+        run: |
+          $ver = "${{ steps.meta.outputs.version }}"
+          $src = "dist/desktop/opencode-desktop-win-x64.exe"
+          if (-not (Test-Path $src)) { throw "Expected installer not found at $src" }
+          $outDir = "dist/release"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          $exeName = "IV-Setup-$ver-x64.exe"
+          $dst = Join-Path $outDir $exeName
+          Copy-Item -Path $src -Destination $dst -Force
+          $hash = (Get-FileHash -Path $dst -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $exeName" | Set-Content -Path (Join-Path $outDir "SHA256SUMS.txt") -Encoding ascii
+          Get-ChildItem $outDir
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IV-Setup-${{ steps.meta.outputs.version }}-x64
+          path: dist/release/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == true)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: IV ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            dist/release/IV-Setup-${{ steps.meta.outputs.version }}-x64.exe
+            dist/release/SHA256SUMS.txt
