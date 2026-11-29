@@ -1,114 +1,100 @@
-<p align="center">
-  <a href="https://opencode.ai">
-    <picture>
-      <source srcset=".github/assets/logo-ornate-dark.svg" media="(prefers-color-scheme: dark)">
-      <source srcset=".github/assets/logo-ornate-light.svg" media="(prefers-color-scheme: light)">
-      <img src=".github/assets/logo-ornate-light.svg" alt="OpenCode logo">
-    </picture>
-  </a>
-</p>
-<p align="center">The open source AI coding agent.</p>
-<p align="center">
-  <a href="https://opencode.ai/discord"><img alt="Discord" src="https://img.shields.io/discord/1391832426048651334?style=flat-square&label=discord" /></a>
-  <a href="https://www.npmjs.com/package/@opencode/cli"><img alt="npm" src="https://img.shields.io/npm/v/@opencode/cli?style=flat-square" /></a>
-  <a href="https://github.com/anomalyco/opencode/actions/workflows/release.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/anomalyco/opencode/release.yml?style=flat-square&branch=dev" /></a>
-</p>
+```text
+.-==-. .-==-.      .-==-.
+:#@@#:  :#@@#:    :#@@#:
+.*@@*.   .*@@*.  .*@@*.
+.*@@*.    .*@@*..*@@*.
+.*@@*.     .*@@@@@@*.
+:#@@#:      .*@@@@*.
+'-==-'       '-==-'
+```
 
-<p align="center">
-  <a href="README.md">English</a> |
-  <a href="README.zh.md">简体中文</a> |
-  <a href="README.zht.md">繁體中文</a> |
-  <a href="README.ko.md">한국어</a> |
-  <a href="README.de.md">Deutsch</a> |
-  <a href="README.es.md">Español</a> |
-  <a href="README.fr.md">Français</a> |
-  <a href="README.it.md">Italiano</a> |
-  <a href="README.da.md">Dansk</a> |
-  <a href="README.ja.md">日本語</a> |
-  <a href="README.pl.md">Polski</a> |
-  <a href="README.ru.md">Русский</a> |
-  <a href="README.bs.md">Bosanski</a> |
-  <a href="README.ar.md">العربية</a> |
-  <a href="README.no.md">Norsk</a> |
-  <a href="README.br.md">Português (Brasil)</a> |
-  <a href="README.th.md">ไทย</a> |
-  <a href="README.tr.md">Türkçe</a> |
-  <a href="README.uk.md">Українська</a> |
-  <a href="README.bn.md">বাংলা</a> |
-  <a href="README.gr.md">Ελληνικά</a> |
-  <a href="README.vi.md">Tiếng Việt</a>
-</p>
+# IV (Ivy)
 
-[![OpenCode Terminal UI](services/site/public/v1/docs/assets/lander/screenshot.png)](https://opencode.ai)
+Privacy-first Windows desktop coding agent built on [OpenCode](https://github.com/anomalyco/opencode) (`v2.4.1`). Zero telemetry, built-in egress routing, session renewal, Markdown rules, and support for free, local, and BYOK models.
+
+- **Website & Download:** [iii.rocks/app](https://iii.rocks/app/)
+- **Changelog:** [iii.rocks/app/changelog](https://iii.rocks/app/changelog/)
 
 ---
 
-### Installation
+## Features
 
-```bash
-# YOLO
-curl -fsSL https://opencode.ai/v2/install | bash
-
-# Package managers
-npm i -g @opencode/cli@latest      # or bun/pnpm/yarn
-brew install anomalyco/tap/opencode-v2 # macOS and Linux (recommended, always up to date)
-brew install opencode              # macOS and Linux (official brew formula, updated less)
-sudo pacman -S opencode            # Arch Linux (Stable)
-paru -S opencode-beta              # Arch Linux (Latest from AUR)
-mise use -g opencode               # Any OS
-nix run github:anomalyco/opencode  # Nix
-```
-
-> [!TIP]
-> Remove versions older than 0.1.x before installing.
-
-### Desktop App (BETA)
-
-OpenCode is also available as a desktop application. Download it from [opencode.ai/download](https://opencode.ai/download).
-
-| Platform              | Download                           |
-| --------------------- | ---------------------------------- |
-| macOS (Apple Silicon) | `opencode-desktop-mac-arm64.dmg`   |
-| macOS (Intel)         | `opencode-desktop-mac-x64.dmg`     |
-| Windows               | `opencode-desktop-win-x64.exe`     |
-| Linux                 | `.deb`, `.rpm`, or `.AppImage`     |
-
-```bash
-# macOS (Homebrew)
-brew install --cask opencode-desktop
-```
-
-#### Installation Directory
-
-The install script installs OpenCode to `$HOME/.opencode/bin`.
-
-### Agents
-
-OpenCode includes two built-in agents you can switch between with the `Tab` key.
-
-- **build** - Default, full-access agent for development work
-- **plan** - Read-only agent for analysis and code exploration
-  - Denies file edits by default
-  - Asks permission before running bash commands
-  - Ideal for exploring unfamiliar codebases or planning changes
-
-Also included is a **general** subagent for complex searches and multistep tasks.
-This is used internally and can be invoked using `@general` in messages.
-
-Learn more about [agents](https://opencode.ai/docs/agents).
-
-### Documentation
-
-For more info on how to configure OpenCode, [**head over to our docs**](https://opencode.ai/docs).
-
-### Contributing
-
-If you're interested in contributing to OpenCode, please read our [contributing docs](./CONTRIBUTING.md) before submitting a pull request.
-
-### Building on OpenCode
-
-If you are working on a project that's related to OpenCode and is using "opencode" as part of its name, for example "opencode-dashboard" or "opencode-mobile", please add a note to your README to clarify that it is not built by the OpenCode team and is not affiliated with us in any way.
+- **Telemetry stripped out** — Sentry crash reporting, OpenTelemetry trace export, error-report phone-home, and upstream auto-updater calls are removed at the source.
+- **Built-in egress routing** — route outbound requests through **Direct (IPv6/IPv4)**, a **Custom** HTTP/HTTPS/SOCKS5 proxy, or bundled portable userspace tunnels (**Psiphon**, **Lantern**, **WARP**, **Tor** with bridges, **I2P**, **VPNGate**) — no admin rights or system VPN install required.
+- **Device support check & VPN detection** — inspects Windows IPv6 adapter bindings, global IPv6 prefix availability, active VPN adapters, and live exit ASN directly in the egress panel, with a one-click IPv6 enabler and Split Tunneling guidance.
+- **Session renewal & free-limit recovery** — removes the composer lockout panel and upsell modal, supports one-click session revival, and persists Auto-renew and last-used egress preferences across restarts.
+- **Plain Markdown rules & local usage tracker** — manage repository rules from the composer and track local 1h/24h session usage and rate limits.
+- **OpenCode v2.4.1 foundation** — includes the refreshed v2.4.1 UI, Code Mode, Automations, remote Machines, session search, and Windows taskbar badges/jump lists.
 
 ---
 
-**Join our community** [Discord](https://discord.gg/opencode) | [X.com](https://x.com/opencode)
+## Download (Windows)
+
+Grab the latest signed Windows x64 installer from [iii.rocks/app/#install](https://iii.rocks/app/#install).
+
+SHA-256 checksums for every release are published at `https://iii.rocks/downloads/SHA256SUMS.txt`.
+
+---
+
+## Building from Source
+
+### Prerequisites
+
+- [Bun](https://bun.sh/) `1.4+`
+- [Go](https://go.dev/) `1.22+` *(optional — only needed to rebuild `vpngate-proxy`)*
+- Windows x64 (for packaging the NSIS desktop installer)
+
+### Install dependencies
+
+```bash
+bun install
+```
+
+### Run Desktop in Dev Mode
+
+```bash
+cd packages/desktop
+bun run dev
+```
+
+### Download Portable Network Dependencies (Windows)
+
+Bundled binaries (`tor`, `usque`, `ptc`, `lantern-headless`, `emissary-cli`, `vpngate-proxy`) are excluded from git and fetched into `packages/desktop/resources/network/` before packaging:
+
+```bash
+cd packages/desktop
+bun run script/network-dependencies.ts
+```
+
+### Build CLI + Windows Installer
+
+```powershell
+$env:OPENCODE_CHANNEL = "prod"
+$env:OPENCODE_VERSION = "1.1.1"
+
+# 1. Build CLI
+cd packages/cli
+bun run script/build.ts --single
+Copy-Item -Recurse -Force dist\cli-windows-x64 dist\cli-windows-x64-baseline
+
+# 2. Build & pack Desktop
+cd ..\desktop
+bun run build
+Set-Content -NoNewline resources\opencode-cli.version "1.1.1"
+bun run pack
+
+# 3. Pack NSIS installer
+$stage = "$PWD\dist-stage-app"
+Copy-Item -Recurse -Force ..\..\dist\desktop\app $stage
+$env:OPENCODE_DESKTOP_APP = $stage
+bun run pack
+Remove-Item -Recurse -Force $stage
+```
+
+The installer outputs to `dist/desktop/opencode-desktop-win-x64.exe`.
+
+---
+
+## Credits & License
+
+Built on top of [anomalyco/opencode](https://github.com/anomalyco/opencode). Released under the [MIT License](LICENSE).
