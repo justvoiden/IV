@@ -2,7 +2,7 @@ export * as FreebuffPtySessions from "./pty-sessions.js"
 
 import type { LanguageModelV3Prompt, LanguageModelV3StreamPart } from "@ai-sdk/provider"
 import type { Context } from "@opencode/plugin/effect/plugin"
-import type { IPty } from "@lydell/node-pty"
+import { spawn as spawnPty, type Proc as IPty } from "#pty"
 import * as Fs from "node:fs/promises"
 import * as Path from "node:path"
 import { FreebuffIntegration } from "./integration.js"
@@ -385,7 +385,6 @@ async function applyFreebuffModelPreference(modelId: string | undefined): Promis
 }
 
 async function spawnFreebuffPty(directory: string, continueChatId?: string): Promise<IPty> {
-  const { spawn } = await import("@lydell/node-pty")
   const resolved = FreebuffIntegration.resolveFreebuffCommand()
   const args = [...resolved.prefixArgs, "--cwd", directory, "--trust-agents"]
   if (continueChatId) {
@@ -393,7 +392,7 @@ async function spawnFreebuffPty(directory: string, continueChatId?: string): Pro
   }
   const command = resolved.useShell ? "cmd.exe" : resolved.command
   const finalArgs = resolved.useShell ? ["/c", resolved.command, ...args] : args
-  return spawn(command, finalArgs, {
+  return spawnPty(command, finalArgs, {
     name: "xterm-256color",
     cols: 120,
     rows: 40,
