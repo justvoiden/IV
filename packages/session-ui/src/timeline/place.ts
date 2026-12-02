@@ -129,6 +129,8 @@ function placeableOf(content: Content, factOf: PlaceFactOf): Placeable {
   return { kind: content.type === "reasoning" ? "thought" : "text" }
 }
 
+const ALWAYS_VISIBLE_TOOLS = new Set(["render_ui", "suggest_followups", "ask_user", "gravity_index"])
+
 function placeFact(fact: Placeable, detail: TimelineDetail, timeline: TimelineKind, commentary: boolean): Place {
   const category = categoryOf(fact)
 
@@ -159,10 +161,14 @@ function placeFact(fact: Placeable, detail: TimelineDetail, timeline: TimelineKi
   if (timeline === "current") {
     // The current timeline reads a call's own name, so v1 commands and patches keep their old rows.
     const failed = fact.status === "error" || (fact.failed && fact.tool !== "bash")
-    const shows = failed || (fact.tool !== "todowrite" && (fact.tool === "question" ? settled : setting !== "hidden"))
+    const alwaysVisible = ALWAYS_VISIBLE_TOOLS.has(fact.tool)
+    const shows =
+      failed ||
+      alwaysVisible ||
+      (fact.tool !== "todowrite" && (fact.tool === "question" ? settled : setting !== "hidden"))
 
     const group: PlaceGroup =
-      fact.tool === "question" && !failed
+      (fact.tool === "question" || alwaysVisible) && !failed
         ? "part"
         : setting === "grouped"
           ? "context"
@@ -175,7 +181,7 @@ function placeFact(fact: Placeable, detail: TimelineDetail, timeline: TimelineKi
                 : "part"
 
     const opens =
-      fact.tool === "execute" || (setting === "hidden" && failed)
+      alwaysVisible || fact.tool === "execute" || (setting === "hidden" && failed)
         ? true
         : category === "shell" || category === "edit"
           ? detail[category].details === "expanded"
@@ -187,29 +193,33 @@ function placeFact(fact: Placeable, detail: TimelineDetail, timeline: TimelineKi
   }
 
   // A call stopped before the model finished writing it did nothing.
+  const alwaysVisible = ALWAYS_VISIBLE_TOOLS.has(fact.name) || ALWAYS_VISIBLE_TOOLS.has(fact.tool)
   const shows =
-    fact.name !== "todowrite" &&
-    !(fact.stopped && !fact.called) &&
-    (fact.name === "question" ? settled : setting !== "hidden")
+    alwaysVisible ||
+    (fact.name !== "todowrite" &&
+      !(fact.stopped && !fact.called) &&
+      (fact.name === "question" ? settled : setting !== "hidden"))
 
   const group: PlaceGroup =
-    category === "subagents"
-      ? "subagent"
-      : fact.background
-        ? setting === "grouped" && !fact.failed
-          ? "context"
-          : "events"
-        : fact.name === "question" && !fact.failed
-          ? "part"
-          : setting === "grouped"
+    alwaysVisible
+      ? "part"
+      : category === "subagents"
+        ? "subagent"
+        : fact.background
+          ? setting === "grouped" && !fact.failed
             ? "context"
-            : fact.groupedRead
-              ? "read"
-              : fact.failed
-                ? "part"
-                : fact.mode === "edit"
-                  ? "file"
-                  : "part"
+            : "events"
+          : fact.name === "question" && !fact.failed
+            ? "part"
+            : setting === "grouped"
+              ? "context"
+              : fact.groupedRead
+                ? "read"
+                : fact.failed
+                  ? "part"
+                  : fact.mode === "edit"
+                    ? "file"
+                    : "part"
 
   // A file shows its name and changes, closed; a stopped call shows as one that ran, so it opens as one would.
   const opens =

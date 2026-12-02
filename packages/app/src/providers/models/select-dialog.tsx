@@ -68,6 +68,55 @@ import {
   ProviderModelIcon,
   ProviderModelSections,
 } from "@/providers/models/provider-group"
+
+function freebuffModelBadgeLabel(
+  item: { provider: { id: string }; id: string; name: string },
+  fallback: string,
+): string {
+  if (item.provider.id !== "freebuff") return fallback
+  const name = item.name.toLowerCase()
+  if (item.id === "m-096e75164d" || name.includes("deepseek v4.1 flash fast")) return "3 Hours"
+  if (
+    item.id === "m-61c26317cc" ||
+    item.id === "deepseek/deepseek-v4-flash" ||
+    name.includes("deepseek v4.1 flash efficient")
+  ) {
+    return "1 Hour"
+  }
+  if (item.id === "m-8db1ccbba6" || name === "deepseek v4.1 flash") return "2 Hours"
+  return fallback
+}
+
+const QODER_MODEL_RATES: Record<string, string> = {
+  auto: "0.3×",
+  ultimate: "2×",
+  fast: "0.6×",
+  efficient: "0.1×",
+  sonus: "1×",
+  cantus: "1×",
+  "qwen4-max": "0.5×",
+  "qwen3.8-max": "0.4×",
+  "qwen3.8-flash": "0.1×",
+  "step-5": "0.5×",
+  "kimi-k3.1-pro": "1×",
+  "kimi-k2.8-preview": "0.8×",
+  "glm-5.4": "0.8×",
+  "glm-5.3": "0.8×",
+  "glm-5.3-flash": "0.1×",
+  "deepseek-v4-pro": "0.5×",
+  "deepseek-flash": "0.1×",
+  "minimax-m3.1-flash": "0.1×",
+}
+
+function qoderModelBadgeLabel(item: { provider: { id: string }; id: string; name: string }): string | undefined {
+  if (item.provider.id !== "qoder") return undefined
+  const byId = QODER_MODEL_RATES[item.id.toLowerCase()]
+  if (byId) return byId
+  const lower = item.name.toLowerCase()
+  if (lower.includes("flash") || lower.includes("efficient") || lower.includes("lite")) return "0.1×"
+  if (lower.includes("ultimate")) return "2×"
+  return "1×"
+}
 import { consoleProviderName } from "@/providers/catalog/console"
 import "@/settings/settings.css"
 import "@/shell/commands/dialog.css"
@@ -217,7 +266,12 @@ const ModelList: Component<{
                     <span class="min-w-0 truncate">{item.name}</span>
                   </Tooltip>
                   <Show when={isFreeModel(item)}>
-                    <Badge class="shrink-0">{language.t("model.tag.free")}</Badge>
+                    <Badge class="shrink-0">
+                      {freebuffModelBadgeLabel(item, language.t("model.tag.free"))}
+                    </Badge>
+                  </Show>
+                  <Show when={qoderModelBadgeLabel(item)}>
+                    {(rate) => <Badge class="shrink-0">{rate()}</Badge>}
                   </Show>
                   <Show when={item.latest}>
                     <Badge class="shrink-0">{language.t("model.tag.latest")}</Badge>
@@ -1153,7 +1207,12 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
             </Show>
           </Show>
           <Show when={isFreeModel(item())}>
-            <Badge class="shrink-0">{language.t("model.tag.free")}</Badge>
+            <Badge class="shrink-0">
+              {freebuffModelBadgeLabel(item(), language.t("model.tag.free"))}
+            </Badge>
+          </Show>
+          <Show when={qoderModelBadgeLabel(item())}>
+            {(rate) => <Badge class="shrink-0">{rate()}</Badge>}
           </Show>
           <Show when={item().latest}>
             <Badge class="shrink-0">{language.t("model.tag.latest")}</Badge>

@@ -7,6 +7,7 @@ import { CloudflareAIGatewayPlugin } from "./provider/cloudflare-ai-gateway.js"
 import { CloudflareWorkersAIPlugin } from "./provider/cloudflare-workers-ai.js"
 import { DatabricksPlugin } from "./provider/databricks.js"
 import { DigitalOceanPlugin } from "./provider/digitalocean.js"
+import { FreebuffAgentPlugin } from "./provider/freebuff-agent/index.js"
 import { GithubCopilotPlugin } from "./provider/github-copilot.js"
 import { GitLabPlugin } from "./provider/gitlab.js"
 import { GoogleVertexPlugin } from "./provider/google-vertex.js"
@@ -24,6 +25,7 @@ import { OpencodePlugin } from "./provider/opencode.js"
 import { OpenRouterPlugin } from "./provider/openrouter.js"
 import { PoePlugin } from "./provider/poe.js"
 import { PromptCacheKeyPlugin } from "./provider/prompt-cache-key.js"
+import { QoderAgentPlugin } from "./provider/qoder-agent/index.js"
 import { SapAICorePlugin } from "./provider/sap-ai-core.js"
 import { VLLMPlugin } from "./provider/vllm.js"
 import { XAIPlugin } from "./provider/xai.js"
@@ -39,6 +41,7 @@ export const ProviderPlugins: PluginInternal.InternalPlugin[] = [
   CloudflareWorkersAIPlugin,
   DatabricksPlugin,
   DigitalOceanPlugin,
+  FreebuffAgentPlugin,
   GithubCopilotPlugin,
   GitLabPlugin,
   GoogleVertexPlugin,
@@ -56,6 +59,7 @@ export const ProviderPlugins: PluginInternal.InternalPlugin[] = [
   OpenRouterPlugin,
   PoePlugin,
   PromptCacheKeyPlugin,
+  QoderAgentPlugin,
   SapAICorePlugin,
   VLLMPlugin,
   XAIPlugin,

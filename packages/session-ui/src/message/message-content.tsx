@@ -1158,6 +1158,7 @@ export function AssistantTextContent(props: {
   text: string
   message: SessionMessageAssistant
   showCopy: boolean
+  footerOnly?: boolean
   keepCopyVisible?: boolean
   turnDurationMs?: number | null
   turnTokensPerSecond?: number
@@ -1208,9 +1209,17 @@ export function AssistantTextContent(props: {
   // Mobile omits the per-response agent and model; see CurrentUserMessageDisplay.
   const mobile = createMediaQuery("(max-width: 767px)")
 
+  const qoderContext = createMemo(() => {
+    if (props.message.model?.providerID !== "qoder") return ""
+    const input = props.message.tokens?.input ?? 0
+    if (input <= 0) return ""
+    const pct = Math.min(100, Math.round((input / 200_000) * 100))
+    return pct > 0 ? `${pct}% ctx` : ""
+  })
+
   const meta = createMemo<MetaItem[]>(() => [
     ...(mobile() ? [] : labels()),
-    ...[duration(), interrupted() ? i18n.t("ui.message.interrupted") : ""].flatMap((label) =>
+    ...[duration(), qoderContext(), interrupted() ? i18n.t("ui.message.interrupted") : ""].flatMap((label) =>
       label ? [{ label }] : [],
     ),
   ])
@@ -1229,11 +1238,17 @@ export function AssistantTextContent(props: {
   const copy = createCopyFeedback()
 
   return (
-    <Show when={props.text}>
-      <div data-component="text-part" data-timeline-part-id={props.id}>
-        <div data-slot="text-part-body">
-          <PacedMarkdown text={props.text} cacheKey={props.id} streaming={props.message.time.completed === undefined} />
-        </div>
+    <Show when={props.footerOnly ? props.showCopy : props.text}>
+      <div
+        data-component="text-part"
+        data-footer-only={props.footerOnly ? "" : undefined}
+        data-timeline-part-id={props.id}
+      >
+        <Show when={!props.footerOnly}>
+          <div data-slot="text-part-body">
+            <PacedMarkdown text={props.text} cacheKey={props.id} streaming={props.message.time.completed === undefined} />
+          </div>
+        </Show>
         <Show when={sources()} fallback={<Show when={props.showCopy}>{copyFooter()}</Show>}>
           {(value) => (
             <div data-slot="text-part-footer">

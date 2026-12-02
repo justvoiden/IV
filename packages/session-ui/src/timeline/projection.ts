@@ -1093,13 +1093,16 @@ function contentGroupType(
   return "context"
 }
 
+const ALWAYS_VISIBLE_TOOLS = new Set(["render_ui", "suggest_followups", "ask_user", "gravity_index"])
+
 function toolGroupType(
   content: Extract<Content, { type: "tool" }>,
   shellExpanded: boolean,
   editExpanded: boolean,
   hasContextGroup: boolean,
 ) {
-  if (content.name === "question" || currentToolHasLoadedFiles(content)) return undefined
+  if (content.name === "question" || ALWAYS_VISIBLE_TOOLS.has(content.name) || currentToolHasLoadedFiles(content))
+    return undefined
 
   if (content.state.status === "error") {
     if ((content.name === "shell" || content.name === "execute") && shellExpanded) return undefined

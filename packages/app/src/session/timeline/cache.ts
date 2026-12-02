@@ -122,6 +122,7 @@ export function createTimelineCache(
                 },
                 navigateToSession: data.navigateToSession,
                 sessionHref: data.sessionHref,
+                sendPrompt: data.sendPrompt,
                 readMedia: data.readMedia,
                 peekMedia: data.peekMedia,
                 shellRunning: data.shellRunning,

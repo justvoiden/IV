@@ -47,6 +47,20 @@ function toolTitle(tool: Summary["toolNames"][number], i18n: UiI18n) {
       return i18n.t("ui.tool.questions")
     case "skill":
       return i18n.t("ui.tool.skill")
+    case "gravity_index":
+      return "Gravity Index"
+    case "generate_image":
+      return "Generate Image"
+    case "image_search":
+      return "Image Search"
+    case "generate_video":
+      return "Generate Video"
+    case "render_ui":
+      return "Render UI"
+    case "suggest_followups":
+      return "Follow-ups"
+    case "ask_user":
+      return i18n.t("ui.tool.questions")
     default:
       return tool.tool
   }

@@ -113,6 +113,16 @@ const getBase = (appId: string): Configuration => {
         to: "",
         filter: ["opencode-cli", "opencode-cli.exe", "opencode-cli.version"],
       },
+      {
+        from: "../core/node_modules/freebuff",
+        to: "cli-tools/freebuff",
+        filter: ["**/*"],
+      },
+      {
+        from: "../core/node_modules/@qoder-ai/qodercli",
+        to: "cli-tools/qodercli",
+        filter: ["**/*"],
+      },
       ...(target.os === "win32" && target.cpu === "x64"
         ? [
             {

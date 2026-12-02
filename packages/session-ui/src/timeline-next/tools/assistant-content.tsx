@@ -61,24 +61,46 @@ export function AssistantContent(props: {
         )}
       </Match>
       <Match when={props.content.type === "tool" ? props.content : undefined}>
-        {(tool) => (
-          <ToolDisplay
-            id={props.contentID}
-            tool={toolRule(tool()).name}
-            input={currentToolInput(tool())}
-            metadata={currentToolMetadata(tool())}
-            output={currentToolOutput(tool())}
-            status={tool().state.status}
-            error={currentToolError(tool())}
-            stopped={toolStopped(tool())}
-            defaultOpen={props.defaultOpen}
-            open={props.toolOpen}
-            onOpenChange={props.onToolOpenChange}
-            deferContent
-            virtualizeDiff={false}
-            onContentRendered={props.onContentRendered}
-          />
-        )}
+        {(tool) => {
+          const copyText = () => {
+            const found = props.message.content.findLast((item) => item.type === "text" && !!item.text.trim())
+            return found?.type === "text" ? found.text : ""
+          }
+          return (
+            <>
+              <ToolDisplay
+                id={props.contentID}
+                tool={toolRule(tool()).name}
+                input={currentToolInput(tool())}
+                metadata={currentToolMetadata(tool())}
+                output={currentToolOutput(tool())}
+                status={tool().state.status}
+                error={currentToolError(tool())}
+                stopped={toolStopped(tool())}
+                defaultOpen={props.defaultOpen}
+                open={props.toolOpen}
+                onOpenChange={props.onToolOpenChange}
+                deferContent
+                virtualizeDiff={false}
+                onContentRendered={props.onContentRendered}
+              />
+              {props.showAssistantCopyPartID === props.contentID && (
+                <AssistantTextContent
+                  id={`${props.contentID}:footer`}
+                  text={copyText()}
+                  message={props.message}
+                  showCopy
+                  footerOnly
+                  keepCopyVisible={props.keepCopyVisible}
+                  turnDurationMs={props.turnDurationMs}
+                  turnTokensPerSecond={props.turnTokensPerSecond}
+                  sources={props.sources}
+                  onOpenSources={props.onOpenSources}
+                />
+              )}
+            </>
+          )
+        }}
       </Match>
     </Switch>
   )

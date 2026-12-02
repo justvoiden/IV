@@ -34,7 +34,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.4.5"
 
       - name: Resolve version
         id: meta
@@ -61,7 +61,7 @@ jobs:
           OPENCODE_CHANNEL: prod
           OPENCODE_VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          bun run --cwd packages/cli build -- --single --baseline
+          bun run --cwd packages/cli build -- --single --baseline --skip-web-ui
           $dist = "packages/cli/dist"
           $want = Join-Path $dist "cli-windows-x64-baseline"
           if (-not (Test-Path $want)) {
@@ -73,6 +73,8 @@ jobs:
       - name: Prepare desktop resources
         run: |
           New-Item -ItemType Directory -Force -Path "packages/desktop/resources/network" | Out-Null
+          if (-not (Test-Path "packages/core/node_modules/freebuff")) { throw "Missing bundled freebuff package" }
+          if (-not (Test-Path "packages/core/node_modules/@qoder-ai/qodercli")) { throw "Missing bundled @qoder-ai/qodercli package" }
 
       - name: Build desktop
         env:

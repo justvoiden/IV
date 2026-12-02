@@ -56,6 +56,8 @@ export type NavigateToSessionFn = (sessionID: string) => void
 
 export type SessionHrefFn = (sessionID: string) => string
 
+export type SendPromptFn = (text: string) => void
+
 export type ReadMediaUrlFn = (uri: string, mime: string, signal?: AbortSignal) => Promise<string | undefined>
 
 export type PeekMediaUrlFn = (uri: string, mime: string) => string | undefined
@@ -79,6 +81,7 @@ export const {
     peekMedia?: PeekMediaUrlFn
     onNavigateToSession?: NavigateToSessionFn
     onSessionHref?: SessionHrefFn
+    onSendPrompt?: SendPromptFn
   }) => {
     return {
       get store() {
@@ -95,6 +98,7 @@ export const {
       },
       navigateToSession: props.onNavigateToSession,
       sessionHref: props.onSessionHref,
+      sendPrompt: props.onSendPrompt,
       shellRunning: props.shellRunning,
       shellOutput: props.shellOutput,
       get turnDiff() {

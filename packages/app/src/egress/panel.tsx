@@ -1,5 +1,4 @@
 import { Button } from "@opencode/ui/button"
-import { useDialog } from "@opencode/ui/context/dialog"
 import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Loader } from "@opencode/ui/loader"
@@ -13,7 +12,6 @@ import { autoRenewEnabled, setAutoRenewEnabled } from "./auto-renew"
 import { CountryFlag, EGRESS_COUNTRIES, type CountryCode } from "./flags"
 import { busy, errorMessage } from "./machine"
 import { activeMode, type EgressMode, useEgressProfiles } from "./profiles"
-import { DialogVpnRequired } from "./vpn-dialog"
 import "./panel.css"
 
 const STANDBY_MODES = ["ipv6", "warp", "psiphon", "lantern", "vpngate", "tor", "i2p"] as const
@@ -25,36 +23,12 @@ const WARP_POOL_SIZES = [1, 2, 3, 4] as const
 /** The exit dialog: active exit IP, portable encrypted tunnels, country pinning, backup standby, and saved profiles. */
 export function EgressPanel(props: { controller: EgressController }) {
   const language = useLanguage()
-  const dialog = useDialog()
   const egress = props.controller
   const profiles = useEgressProfiles(egress)
   const [mode, setMode] = createSignal<EgressMode>("ipv6")
   const [url, setUrl] = createSignal("")
   const [name, setName] = createSignal("")
   const [revealed, setRevealed] = createSignal(false)
-  let shownVpnPrompt = false
-
-  const openVpnDialog = () => {
-    const current = egress.support()
-    if (!current) return
-    dialog.show(() => (
-      <DialogVpnRequired
-        initial={current}
-        onRecheck={async () => {
-          const next = await egress.checkSupport()
-          if (!next.vpnDetected) void egress.refresh().catch(() => undefined)
-          return next
-        }}
-      />
-    ))
-  }
-
-  createEffect(() => {
-    const info = egress.support()
-    if (!info || !info.vpnDetected || shownVpnPrompt || !isDirectActive()) return
-    shownVpnPrompt = true
-    openVpnDialog()
-  })
 
   const isDirectActive = createMemo(() => !(egress.pool()?.enabled ?? false) || mode() === "ipv6")
   const isDeprecatedMode = createMemo(() =>
@@ -444,11 +418,6 @@ export function EgressPanel(props: { controller: EgressController }) {
             </Show>
           </div>
           <div class="flex items-center gap-1">
-            <Show when={egress.support()?.vpnDetected}>
-              <Button variant="ghost" size="small" onClick={openVpnDialog}>
-                {language.t("session.egress.support.whyVpn")}
-              </Button>
-            </Show>
             <Button
               variant="ghost-muted"
               size="small"

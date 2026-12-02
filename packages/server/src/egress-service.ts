@@ -339,54 +339,259 @@ async function startTor(bridges: boolean, country: string | null, signal?: Abort
   throw new Error("Tor did not establish a circuit within 45 seconds.")
 }
 
-async function startUsque(signal?: AbortSignal, slot = 0): Promise<ManagedDaemon> {
-  const resources = resolveNetworkResources()
-  const name = process.platform === "win32" ? "usque.exe" : "usque"
-  const binary =
-    process.env.OPENCODE_USQUE_BINARY ??
-    [appNetworkDir("usque", name), ...(resources ? [join(resources, "usque", name)] : [])].find((p) =>
-      existsSync(p),
-    ) ??
-    appNetworkDir("usque", name)
-  if (!existsSync(binary)) {
-    throw new Error(`usque binary not found at ${binary}. Run desktop network-dependencies or set OPENCODE_USQUE_BINARY.`)
-  }
+function dialSocks5(
+  socksHost: string,
+  socksPort: number,
+  targetHost: string,
+  targetPort: number,
+  timeoutMs = 10_000,
+): Promise<ReturnType<typeof createConnection>> {
+  return new Promise((resolve, reject) => {
+    const socket = createConnection({ host: socksHost, port: socksPort })
+    let settled = false
+    let stage: "greeting" | "connect" = "greeting"
+    let buf: Buffer = Buffer.alloc(0)
 
-  const dataDir = appNetworkDir(slot === 0 ? "usque-data" : `usque-data-${slot + 1}`)
-  await mkdir(dataDir, { recursive: true })
-  const configFile = join(dataDir, "config.json")
-  if (!existsSync(configFile)) {
-    await execute(binary, ["register", "--accept-tos", "-c", configFile], {
-      cwd: dataDir,
-      windowsHide: true,
-      timeout: 30_000,
-    })
-  }
+    const timer = setTimeout(() => {
+      fail(new Error(`SOCKS5 handshake timed out (${socksHost}:${socksPort})`))
+    }, timeoutMs)
 
-  const port = await allocatePort()
-  const child = await spawnAndWait(
-    binary,
-    ["http-proxy", "--http2", "-c", configFile, "-b", "127.0.0.1", "-p", String(port)],
-    dataDir,
-  )
-  const deadline = Date.now() + 30_000
-  while (Date.now() < deadline) {
-    if (signal?.aborted || child.exitCode !== null) break
-    if ((await listening(port)) && (await probeHttpConnect(port, 6000))) {
-      if (signal?.aborted) break
-      return {
-        provider: "warp",
-        child,
-        url: `http://127.0.0.1:${port}`,
-        port,
-        dataDir,
+    const cleanup = () => {
+      clearTimeout(timer)
+      socket.removeListener("data", onData)
+      socket.removeListener("error", onError)
+      socket.removeListener("close", onClose)
+    }
+
+    const fail = (err: Error) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      socket.destroy()
+      reject(err)
+    }
+
+    const onError = (err: Error) => fail(err)
+    const onClose = () => fail(new Error("SOCKS5 proxy closed connection during handshake"))
+
+    const onData = (chunk: Buffer) => {
+      buf = buf.length === 0 ? chunk : Buffer.concat([buf, chunk])
+      if (stage === "greeting") {
+        if (buf.length < 2) return
+        if (buf[0] !== 0x05 || buf[1] !== 0x00) {
+          fail(new Error(`SOCKS5 greeting rejected: ${buf[0]}, ${buf[1]}`))
+          return
+        }
+        buf = buf.subarray(2)
+        stage = "connect"
+        const hostBuf = Buffer.from(targetHost, "utf8")
+        if (hostBuf.length > 255) {
+          fail(new Error("Target hostname too long for SOCKS5"))
+          return
+        }
+        const req = Buffer.alloc(7 + hostBuf.length)
+        req[0] = 0x05
+        req[1] = 0x01 // CONNECT
+        req[2] = 0x00
+        req[3] = 0x03 // DOMAINNAME (remote DNS via WARP)
+        req[4] = hostBuf.length
+        hostBuf.copy(req, 5)
+        req.writeUInt16BE(targetPort, 5 + hostBuf.length)
+        socket.write(req)
+      }
+      if (stage === "connect") {
+        if (buf.length < 4) return
+        if (buf[0] !== 0x05 || buf[1] !== 0x00) {
+          fail(new Error(`SOCKS5 CONNECT failed with reply code 0x${buf[1]!.toString(16)}`))
+          return
+        }
+        const atyp = buf[3]
+        let replyLen = 0
+        if (atyp === 0x01) replyLen = 4 + 4 + 2
+        else if (atyp === 0x04) replyLen = 4 + 16 + 2
+        else if (atyp === 0x03) {
+          if (buf.length < 5) return
+          replyLen = 4 + 1 + buf[4]! + 2
+        } else {
+          fail(new Error(`SOCKS5 unsupported address type: ${atyp}`))
+          return
+        }
+        if (buf.length < replyLen) return
+        const extra = buf.subarray(replyLen)
+        settled = true
+        cleanup()
+        if (extra.length > 0) socket.unshift(extra)
+        resolve(socket)
       }
     }
-    await waitDelay(500, signal)
+
+    socket.once("connect", () => {
+      socket.write(Buffer.from([0x05, 0x01, 0x00]))
+    })
+    socket.on("data", onData)
+    socket.once("error", onError)
+    socket.once("close", onClose)
+  })
+}
+
+function resolveWarpCli(): string {
+  if (process.env.OPENCODE_WARP_CLI?.trim()) return process.env.OPENCODE_WARP_CLI.trim()
+  if (process.platform === "win32") {
+    const standard = "C:\\Program Files\\Cloudflare\\Cloudflare WARP\\warp-cli.exe"
+    if (existsSync(standard)) return standard
   }
-  child.kill()
+  return "warp-cli"
+}
+
+async function rotateWarpDesktop(signal?: AbortSignal): Promise<void> {
+  const cli = resolveWarpCli()
+  const socksPort = Number(process.env.OPENCODE_WARP_PROXY_PORT || 40000)
+  await execute(cli, ["disconnect"], { windowsHide: true, timeout: 10_000 }).catch(() => undefined)
+  if (signal?.aborted) throw new Error("WARP refresh cancelled.")
+  await execute(cli, ["tunnel", "rotate-keys"], { windowsHide: true, timeout: 10_000 }).catch(() => undefined)
+  if (signal?.aborted) throw new Error("WARP refresh cancelled.")
+  await execute(cli, ["connect"], { windowsHide: true, timeout: 10_000 })
+
+  const deadline = Date.now() + 15_000
+  while (Date.now() < deadline) {
+    if (signal?.aborted) throw new Error("WARP refresh cancelled.")
+    try {
+      const status = await execute(cli, ["status"], { windowsHide: true, timeout: 5_000 })
+      if (/connected/i.test(status.stdout) && !/disconnected|connecting/i.test(status.stdout) && (await listening(socksPort))) {
+        return
+      }
+    } catch {
+      // keep polling until connected
+    }
+    await waitDelay(400, signal)
+  }
+}
+
+async function startWarpDesktop(signal?: AbortSignal): Promise<ManagedDaemon> {
   if (signal?.aborted) throw new Error("WARP connection cancelled.")
-  throw new Error("usque (WARP MASQUE) did not establish a tunnel within 30 seconds.")
+  const rawUrl = process.env.OPENCODE_WARP_PROXY_URL?.trim()
+  let socksHost = "127.0.0.1"
+  let socksPort = Number(process.env.OPENCODE_WARP_PROXY_PORT || 40000)
+  if (rawUrl) {
+    const parsed = new URL(rawUrl)
+    socksHost = parsed.hostname || "127.0.0.1"
+    socksPort = Number(parsed.port || 40000)
+    // If the user explicitly configured an HTTP proxy URL, use it directly.
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      if (!(await listening(socksPort))) {
+        throw new Error(`WARP proxy is not listening on ${socksHost}:${socksPort}.`)
+      }
+      return {
+        provider: "warp",
+        url: rawUrl,
+        port: socksPort,
+        dataDir: appNetworkDir("warp-desktop"),
+      }
+    }
+  }
+
+  if (!(await listening(socksPort))) {
+    throw new Error(
+      `Cloudflare WARP desktop local proxy is not listening on ${socksHost}:${socksPort}. Enable Proxy mode in the WARP app (or run 'warp-cli mode proxy && warp-cli connect') or set OPENCODE_WARP_PROXY_PORT.`,
+    )
+  }
+
+  // Bun's fetch({ proxy }) only speaks HTTP/CONNECT, while Cloudflare WARP's local proxy
+  // speaks SOCKS5. Bridge local HTTP/CONNECT -> WARP SOCKS5 in-process.
+  const server = createHttpServer((req, res) => {
+    if (!req.url) {
+      res.writeHead(400)
+      res.end()
+      return
+    }
+    let target: URL
+    try {
+      target = new URL(req.url)
+    } catch {
+      res.writeHead(400)
+      res.end()
+      return
+    }
+    const targetPort = Number(target.port || (target.protocol === "https:" ? 443 : 80))
+    void dialSocks5(socksHost, socksPort, target.hostname, targetPort)
+      .then((socksSocket) => {
+        const upstream = httpRequest(
+          {
+            hostname: target.hostname,
+            port: targetPort,
+            path: `${target.pathname}${target.search}`,
+            method: req.method,
+            headers: req.headers,
+            createConnection: () => socksSocket,
+          },
+          (upRes) => {
+            res.writeHead(upRes.statusCode ?? 502, upRes.headers)
+            upRes.pipe(res)
+          },
+        )
+        upstream.on("error", () => {
+          if (!res.headersSent) res.writeHead(502)
+          res.end()
+        })
+        req.pipe(upstream)
+      })
+      .catch(() => {
+        if (!res.headersSent) res.writeHead(502)
+        res.end()
+      })
+  })
+
+  server.on("connect", (req, clientSocket, head) => {
+    const raw = req.url ?? ""
+    const lastColon = raw.lastIndexOf(":")
+    const host = (lastColon > 0 ? raw.slice(0, lastColon) : raw).replace(/^\[|\]$/g, "")
+    const targetPort = Number(lastColon > 0 ? raw.slice(lastColon + 1) : 443) || 443
+
+    void dialSocks5(socksHost, socksPort, host, targetPort)
+      .then((upstream) => {
+        if (clientSocket.destroyed) {
+          upstream.destroy()
+          return
+        }
+        clientSocket.write("HTTP/1.1 200 Connection Established\r\n\r\n")
+        if (head.length > 0) upstream.write(head)
+        upstream.pipe(clientSocket)
+        clientSocket.pipe(upstream)
+        upstream.once("error", () => {
+          if (!clientSocket.destroyed) clientSocket.destroy()
+        })
+        upstream.once("close", () => {
+          if (!clientSocket.destroyed) clientSocket.destroy()
+        })
+        clientSocket.once("error", () => upstream.destroy())
+        clientSocket.once("close", () => upstream.destroy())
+      })
+      .catch(() => {
+        if (!clientSocket.destroyed) {
+          clientSocket.write("HTTP/1.1 502 Bad Gateway\r\n\r\n")
+          clientSocket.destroy()
+        }
+      })
+  })
+
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject)
+    server.listen(0, "127.0.0.1", () => resolve())
+  })
+  const localPort = (server.address() as AddressInfo).port
+
+  if (signal?.aborted) {
+    server.close()
+    throw new Error("WARP connection cancelled.")
+  }
+
+  return {
+    provider: "warp",
+    server,
+    url: `http://127.0.0.1:${localPort}`,
+    port: localPort,
+    dataDir: appNetworkDir("warp-desktop"),
+  }
 }
 
 async function startPsiphon(country: string | null, signal?: AbortSignal): Promise<ManagedDaemon> {
@@ -1029,46 +1234,9 @@ export class EgressPool {
     }
   }
 
-  private async syncWarpExtras(signal?: AbortSignal) {
-    const desired = Math.max(0, this.warpPoolSize - 1)
-    while (this.warpExtras.length > desired) {
-      const extra = this.warpExtras.pop()!
-      this.router.removeProxy(extra.url)
-      await stopChild(extra)
-    }
-    const missing: number[] = []
-    for (let i = 0; i < desired; i++) {
-      const existing = this.warpExtras[i]
-      if (!daemonAlive(existing)) missing.push(i)
-    }
-    if (missing.length === 0) return
-    await Promise.all(
-      missing.map(async (i) => {
-        try {
-          const started = await startUsque(signal, i + 1)
-          if (signal?.aborted) {
-            await stopChild(started)
-            return
-          }
-          const prev = this.warpExtras[i]
-          if (prev) {
-            this.router.removeProxy(prev.url)
-            await stopChild(prev)
-          }
-          this.warpExtras[i] = started
-          this.router.upsertProxy({
-            url: started.url,
-            label: `warp-${i + 2}`,
-            tier: "encrypted",
-            provider: "warp",
-            weight: 1,
-            healthy: true,
-          })
-        } catch {
-          // Best-effort extra WARP identity; primary WARP tunnel remains usable.
-        }
-      }),
-    )
+  private async syncWarpExtras(_signal?: AbortSignal) {
+    // WARP desktop app exposes a single local SOCKS5 proxy; no extra processes to spawn.
+    return
   }
 
   private async startProvider(
@@ -1095,7 +1263,7 @@ export class EgressPool {
     // never drops to the direct/personal IP during refresh or restart.
     let started: ManagedDaemon
     if (provider === "tor") started = await startTor(this.torBridges, this.country, signal)
-    else if (provider === "warp") started = await startUsque(signal)
+    else if (provider === "warp") started = await startWarpDesktop(signal)
     else if (provider === "psiphon") started = await startPsiphon(this.country, signal)
     else if (provider === "lantern") started = await startLantern(signal)
     else if (provider === "i2p") started = await startI2p(signal)
@@ -1199,6 +1367,8 @@ export class EgressPool {
         const auth = daemon.cookiePath && existsSync(daemon.cookiePath) ? readFileSync(daemon.cookiePath).toString("hex") : '""'
         await torControl([`AUTHENTICATE ${auth}`, "SIGNAL NEWNYM"], daemon.controlPort)
         await new Promise((r) => setTimeout(r, 1_500))
+      } else if (snap.activeProvider === "warp") {
+        await rotateWarpDesktop()
       } else {
         const restarted = await this.startProvider(snap.activeProvider, true)
         this.router.setActive(restarted.url, "encrypted", snap.activeProvider)

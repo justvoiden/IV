@@ -302,10 +302,20 @@ export function createNextTimelineRowRenderer(input: {
     const message = input.projection
       .assistantMessagesByParent()
       .get(messageID)
-      ?.findLast((message) => message.content.some((content) => content.type === "text" && !!content.text.trim()))
+      ?.findLast((message) =>
+        message.content.some(
+          (content) =>
+            (content.type === "text" && !!content.text.trim()) ||
+            (content.type === "tool" && content.name === "suggest_followups"),
+        ),
+      )
 
     return message
-      ? contentEntries(message).findLast((entry) => entry.content.type === "text" && !!entry.content.text.trim())?.id
+      ? contentEntries(message).findLast(
+          (entry) =>
+            (entry.content.type === "text" && !!entry.content.text.trim()) ||
+            (entry.content.type === "tool" && entry.content.name === "suggest_followups"),
+        )?.id
       : undefined
   }
 

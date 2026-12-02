@@ -665,12 +665,20 @@
 
   @media (hover: hover) {
     &:not(:hover, :focus-within) {
-      [data-slot="text-part-copy-wrapper"]:not([data-keep-copy-visible]),
-      [data-slot="text-part-copy-wrapper"][data-keep-copy-visible] [data-slot="text-part-meta"] {
+      [data-slot="text-part-copy-wrapper"] {
         opacity: 0;
         pointer-events: none;
       }
     }
+  }
+}
+
+[data-component="text-part"][data-footer-only] {
+  margin-top: 0;
+  padding-top: 0;
+
+  [data-slot="text-part-copy-wrapper"] {
+    margin-top: 4px;
   }
 }
 

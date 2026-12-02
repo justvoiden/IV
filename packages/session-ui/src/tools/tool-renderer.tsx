@@ -2865,3 +2865,581 @@ ToolRegistry.register({
     )
   },
 })
+
+function parseLooseRecord(value: unknown): Record<string, unknown> {
+  if (value && typeof value === "object" && !Array.isArray(value)) return value as Record<string, unknown>
+  if (typeof value === "string") {
+    const trimmed = value.trim()
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(trimmed)
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as Record<string, unknown>
+        if (Array.isArray(parsed)) return { items: parsed }
+      } catch {}
+    }
+  }
+  return {}
+}
+
+function pickString(obj: Record<string, unknown>, ...keys: string[]): string | undefined {
+  for (const key of keys) {
+    const val = obj[key]
+    if (typeof val === "string" && val.trim().length > 0) return val.trim()
+  }
+  return undefined
+}
+
+function extractImageSources(input: Record<string, unknown>, outputRaw: unknown): string[] {
+  const out = parseLooseRecord(outputRaw)
+  const sources: string[] = []
+  const add = (val: unknown, mime?: string) => {
+    if (typeof val !== "string") return
+    const trimmed = val.trim()
+    if (!trimmed) return
+    if (trimmed.startsWith("data:image/") || trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+      sources.push(trimmed)
+      return
+    }
+    if (/^[A-Za-z0-9+/=\s]{200,}$/.test(trimmed)) {
+      sources.push(`data:${mime || "image/png"};base64,${trimmed.replace(/\s+/g, "")}`)
+    }
+  }
+  const mime = pickString(out, "mediaType", "mimeType") ?? pickString(input, "mediaType", "mimeType")
+  add(out.imageUrl, mime)
+  add(out.url, mime)
+  add(out.image, mime)
+  add(out.dataUrl, mime)
+  add(out.b64_json, mime)
+  if (Array.isArray(out.images)) {
+    for (const entry of out.images) {
+      if (typeof entry === "string") add(entry, mime)
+      else {
+        const rec = parseLooseRecord(entry)
+        add(rec.url ?? rec.imageUrl ?? rec.image ?? rec.b64_json, pickString(rec, "mediaType", "mimeType") ?? mime)
+      }
+    }
+  }
+  if (typeof outputRaw === "string" && sources.length === 0) {
+    const urlMatches = outputRaw.match(/https?:\/\/[^\s"'<>]+?\.(?:png|jpe?g|webp|gif|svg)(?:\?[^\s"'<>]*)?/gi)
+    if (urlMatches) sources.push(...urlMatches)
+    const dataMatches = outputRaw.match(/data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+/g)
+    if (dataMatches) sources.push(...dataMatches)
+  }
+  return [...new Set(sources)]
+}
+
+function extractHtmlDocument(input: Record<string, unknown>, outputRaw: unknown): string | undefined {
+  const out = parseLooseRecord(outputRaw)
+  const candidate =
+    pickString(input, "html", "code", "markup", "content", "ui", "body") ??
+    pickString(out, "html", "code", "markup", "content", "ui", "body") ??
+    (typeof outputRaw === "string" && /<[a-z][\s\S]*>/i.test(outputRaw) ? outputRaw.trim() : undefined)
+  if (!candidate) return undefined
+  if (/<!doctype html|<html[\s>]/i.test(candidate)) return candidate
+  return `<!doctype html><html><head><meta charset="utf-8" /><style>body{margin:0;padding:12px;font-family:system-ui,-apple-system,sans-serif;background:transparent;color:#e5e7eb;}*{box-sizing:border-box;}</style></head><body>${candidate}</body></html>`
+}
+
+ToolRegistry.register({
+  name: "gravity_index",
+  render(props) {
+    const inp = createMemo(() => parseLooseRecord(props.input))
+    const out = createMemo(() => parseLooseRecord(props.output))
+    const query = createMemo(() => pickString(inp(), "query", "prompt", "topic", "intent") ?? "")
+    const entries = createMemo(() => {
+      const o = out()
+      const list = Array.isArray(o.results)
+        ? o.results
+        : Array.isArray(o.items)
+          ? o.items
+          : Array.isArray(o.recommendations)
+            ? o.recommendations
+            : Array.isArray(o.offers)
+              ? o.offers
+              : Array.isArray(o.ads)
+                ? o.ads
+                : []
+      return list
+        .map((item) => parseLooseRecord(item))
+        .filter((rec) => Object.keys(rec).length > 0)
+        .map((rec) => ({
+          title: pickString(rec, "title", "headline", "name", "productName", "advertiserName") ?? "Recommendation",
+          brand: pickString(rec, "brand", "advertiser", "advertiserName", "company", "domain"),
+          description: pickString(rec, "description", "body", "summary", "snippet", "text", "adText") ?? "",
+          url: pickString(rec, "url", "clickUrl", "link", "href"),
+          cta: pickString(rec, "cta", "ctaText", "buttonText") ?? "Open",
+        }))
+    })
+
+    return (
+      <BasicTool
+        {...props}
+        defaultOpen
+        icon="magnifying-glass-menu"
+        trigger={{
+          title: "Gravity Index",
+          subtitle: query() || (entries().length > 0 ? `${entries().length} result${entries().length === 1 ? "" : "s"}` : undefined),
+        }}
+      >
+        <div class="flex flex-col gap-2.5 p-3">
+          <Show
+            when={entries().length > 0}
+            fallback={
+              <Show when={typeof props.output === "string" && props.output.trim().length > 0}>
+                <div class="rounded-lg border border-border-weak-base bg-surface-inset-base p-3 text-12-regular text-text-base whitespace-pre-wrap">
+                  {props.output}
+                </div>
+              </Show>
+            }
+          >
+            <For each={entries()}>
+              {(entry) => (
+                <div class="flex flex-col gap-1.5 rounded-lg border border-border-weak-base bg-surface-raised-base p-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="text-13-medium text-text-strong">{entry.title}</div>
+                    <Show when={entry.brand}>
+                      {(brand) => (
+                        <span class="rounded-md bg-surface-inset-base px-2 py-0.5 text-11-regular text-text-weak">
+                          {brand()}
+                        </span>
+                      )}
+                    </Show>
+                  </div>
+                  <Show when={entry.description}>
+                    <p class="text-12-regular text-text-weak leading-5">{entry.description}</p>
+                  </Show>
+                  <Show when={entry.url}>
+                    {(url) => (
+                      <div class="pt-1">
+                        <a
+                          href={url()}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="inline-flex items-center gap-1 text-12-medium text-text-interactive-base hover:underline"
+                        >
+                          {entry.cta} ↗
+                        </a>
+                      </div>
+                    )}
+                  </Show>
+                </div>
+              )}
+            </For>
+          </Show>
+        </div>
+      </BasicTool>
+    )
+  },
+})
+
+ToolRegistry.register({
+  name: "generate_image",
+  render(props) {
+    const inp = createMemo(() => parseLooseRecord(props.input))
+    const prompt = createMemo(() => pickString(inp(), "prompt", "description", "filename") ?? "")
+    const images = createMemo(() => extractImageSources(inp(), props.output))
+    const bindPreview = createImagePreview()
+
+    return (
+      <div class="my-2 flex flex-col gap-2">
+        <Show
+          when={images().length > 0}
+          fallback={
+            <Show
+              when={typeof props.output === "string" && props.output.trim().length > 0}
+              fallback={
+                <div class="rounded-lg border border-border-weak-base bg-surface-inset-base px-3 py-2 text-12-regular text-text-weak">
+                  Generating image…
+                </div>
+              }
+            >
+              <div class="rounded-lg border border-border-weak-base bg-surface-inset-base p-3 text-12-regular text-text-base whitespace-pre-wrap">
+                {props.output}
+              </div>
+            </Show>
+          }
+        >
+          <div
+            class="flex flex-wrap gap-3"
+            ref={(el) => {
+              createEffect(() => {
+                images()
+                queueMicrotask(() => bindPreview(el))
+              })
+            }}
+          >
+            <For each={images()}>
+              {(src) => (
+                <div class="overflow-hidden rounded-xl border border-border-weak-base bg-surface-inset-base transition hover:border-border-strong-base">
+                  <img
+                    src={src}
+                    alt={prompt() || "Generated image"}
+                    class="max-h-96 max-w-full cursor-zoom-in rounded-xl object-contain"
+                  />
+                </div>
+              )}
+            </For>
+          </div>
+        </Show>
+        <Show when={prompt()}>
+          <div class="text-12-regular text-text-weak leading-5">{prompt()}</div>
+        </Show>
+      </div>
+    )
+  },
+})
+
+ToolRegistry.register({
+  name: "render_ui",
+  render(props) {
+    const inp = createMemo(() => parseLooseRecord(props.input))
+    const title = createMemo(() => pickString(inp(), "title", "name", "component", "label") ?? "Rendered UI")
+    const html = createMemo(() => extractHtmlDocument(inp(), props.output))
+    const rawCode = createMemo(
+      () =>
+        pickString(inp(), "html", "code", "markup", "content", "ui") ??
+        (typeof props.output === "string" ? props.output : ""),
+    )
+    const [mode, setMode] = createSignal<"preview" | "code">("preview")
+
+    return (
+      <div class="my-2 flex flex-col overflow-hidden rounded-xl border border-border-weak-base bg-surface-raised-base">
+        <div class="flex items-center justify-between gap-2 border-b border-border-weak-base px-3 py-1.5">
+          <span class="text-12-medium text-text-base truncate">{title()}</span>
+          <Show when={html() && rawCode()}>
+            <div class="flex items-center gap-1">
+              <button
+                type="button"
+                class={`rounded-md px-2 py-0.5 text-11-medium transition ${
+                  mode() === "preview"
+                    ? "bg-surface-inset-base text-text-strong"
+                    : "text-text-weak hover:text-text-base"
+                }`}
+                onClick={() => setMode("preview")}
+              >
+                Preview
+              </button>
+              <button
+                type="button"
+                class={`rounded-md px-2 py-0.5 text-11-medium transition ${
+                  mode() === "code"
+                    ? "bg-surface-inset-base text-text-strong"
+                    : "text-text-weak hover:text-text-base"
+                }`}
+                onClick={() => setMode("code")}
+              >
+                Code
+              </button>
+            </div>
+          </Show>
+        </div>
+        <Show
+          when={mode() === "preview" && html()}
+          fallback={
+            <Show when={rawCode()}>
+              <pre class="max-h-96 overflow-auto bg-surface-inset-base p-3 text-12-regular text-text-base">
+                <code>{rawCode()}</code>
+              </pre>
+            </Show>
+          }
+        >
+          {(doc) => (
+            <iframe
+              title={title()}
+              sandbox="allow-scripts"
+              srcdoc={doc()}
+              class="h-96 w-full bg-surface-inset-base"
+            />
+          )}
+        </Show>
+      </div>
+    )
+  },
+})
+
+ToolRegistry.register({
+  name: "suggest_followups",
+  render(props) {
+    const data = useData()
+    const inp = createMemo(() => parseLooseRecord(props.input))
+    const out = createMemo(() => parseLooseRecord(props.output))
+    const suggestions = createMemo(() => {
+      const raw =
+        inp().followups ??
+        inp().suggestions ??
+        inp().prompts ??
+        out().followups ??
+        out().suggestions ??
+        out().items
+      if (!Array.isArray(raw)) return [] as Array<{ label: string; prompt: string }>
+      const items: Array<{ label: string; prompt: string }> = []
+      for (const entry of raw) {
+        if (typeof entry === "string" && entry.trim()) {
+          items.push({ label: entry.trim(), prompt: entry.trim() })
+          continue
+        }
+        const rec = parseLooseRecord(entry)
+        const prompt = pickString(rec, "prompt", "text", "message", "label", "title")
+        if (!prompt) continue
+        const label = pickString(rec, "label", "title", "prompt", "text") ?? prompt
+        items.push({ label, prompt })
+      }
+      return items
+    })
+    const [copied, setCopied] = createSignal<string | undefined>()
+
+    const copyPrompt = (text: string) => {
+      void navigator.clipboard?.writeText(text).catch(() => undefined)
+      setCopied(text)
+      setTimeout(() => {
+        if (copied() === text) setCopied(undefined)
+      }, 1600)
+    }
+
+    const triggerPrompt = (text: string) => {
+      if (data.sendPrompt) {
+        data.sendPrompt(text)
+        return
+      }
+      copyPrompt(text)
+    }
+
+    return (
+      <Show when={suggestions().length > 0}>
+        <div class="-mt-3 flex flex-col gap-0.5">
+          <For each={suggestions()}>
+            {(item) => (
+              <button
+                type="button"
+                title={item.prompt}
+                class="group flex w-fit max-w-full cursor-pointer items-center gap-1.5 py-0.5 text-left text-12-regular text-text-weak transition hover:text-text-strong"
+                onClick={() => triggerPrompt(item.prompt)}
+              >
+                <span class="inline-flex shrink-0" style={{ transform: "scale(-1, -1)" }}>
+                  <Icon
+                    name="enter"
+                    size="small"
+                    class="!size-3 text-icon-weak transition group-hover:text-icon-strong"
+                  />
+                </span>
+                <span class="min-w-0 truncate">{item.label}</span>
+                <Show when={copied() === item.prompt}>
+                  <span class="shrink-0 text-11-regular text-text-weak">Copied</span>
+                </Show>
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
+    )
+  },
+})
+
+ToolRegistry.register({
+  name: "ask_user",
+  render(props) {
+    const inp = createMemo(() => parseLooseRecord(props.input))
+    const out = createMemo(() => parseLooseRecord(props.output))
+    const questionList = createMemo(() => {
+      const raw = inp().questions
+      if (!Array.isArray(raw)) return []
+      return raw.map((q) => {
+        const rec = parseLooseRecord(q)
+        const opts = Array.isArray(rec.options)
+          ? rec.options.map((o) => {
+              if (typeof o === "string") return { label: o, description: undefined as string | undefined }
+              const or = parseLooseRecord(o)
+              return {
+                label: pickString(or, "label", "value", "title") ?? "",
+                description: pickString(or, "description"),
+              }
+            })
+          : []
+        return {
+          header: pickString(rec, "header", "title"),
+          question: pickString(rec, "question", "prompt", "text") ?? "",
+          options: opts.filter((o) => o.label.length > 0),
+        }
+      })
+    })
+    const answerList = createMemo(() => {
+      const raw = out().answers ?? inp().answers
+      if (!Array.isArray(raw)) return [] as Array<{ questionIndex: number; text: string }>
+      return raw.map((a, idx) => {
+        const rec = parseLooseRecord(a)
+        const qIdx = typeof rec.questionIndex === "number" ? rec.questionIndex : idx
+        const selected = Array.isArray(rec.selectedOptions)
+          ? rec.selectedOptions.filter((v): v is string => typeof v === "string").join(", ")
+          : pickString(rec, "selectedOption", "otherText", "answer", "value") ?? ""
+        return { questionIndex: qIdx, text: selected }
+      })
+    })
+
+    return (
+      <BasicTool
+        {...props}
+        defaultOpen
+        icon="comment"
+        trigger={{
+          title: "Ask User",
+          subtitle:
+            questionList().length > 0
+              ? `${questionList().length} question${questionList().length === 1 ? "" : "s"}`
+              : undefined,
+        }}
+      >
+        <div class="flex flex-col gap-3 p-3">
+          <For each={questionList()}>
+            {(q, i) => {
+              const answer = createMemo(() => answerList().find((a) => a.questionIndex === i())?.text)
+              return (
+                <div class="flex flex-col gap-2 rounded-lg border border-border-weak-base bg-surface-raised-base p-3">
+                  <Show when={q.header}>
+                    {(header) => <div class="text-11-medium uppercase tracking-wide text-text-weak">{header()}</div>}
+                  </Show>
+                  <div class="text-13-medium text-text-strong">
+                    <LinkedText text={q.question} />
+                  </div>
+                  <Show when={q.options.length > 0}>
+                    <div class="flex flex-wrap gap-1.5 pt-0.5">
+                      <For each={q.options}>
+                        {(opt) => {
+                          const selected = createMemo(() => Boolean(answer()?.includes(opt.label)))
+                          return (
+                            <span
+                              class={`rounded-md border px-2.5 py-1 text-12-regular ${
+                                selected()
+                                  ? "border-border-strong-base bg-surface-inset-base text-text-strong"
+                                  : "border-border-weak-base text-text-weak"
+                              }`}
+                            >
+                              {opt.label}
+                            </span>
+                          )
+                        }}
+                      </For>
+                    </div>
+                  </Show>
+                  <Show when={answer()}>
+                    {(ans) => (
+                      <div class="border-t border-border-weak-base pt-2 text-12-medium text-text-base">
+                        Answer: {ans()}
+                      </div>
+                    )}
+                  </Show>
+                </div>
+              )
+            }}
+          </For>
+        </div>
+      </BasicTool>
+    )
+  },
+})
+
+ToolRegistry.register({
+  name: "image_search",
+  render(props) {
+    const dialog = useDialog()
+    const inp = createMemo(() => parseLooseRecord(props.input))
+    const query = createMemo(() => pickString(inp(), "query", "prompt", "keyword") ?? "")
+    const urls = createMemo(() => {
+      const raw = typeof props.output === "string" ? props.output : JSON.stringify(props.output ?? "")
+      const matches = raw.match(/https?:\/\/[^\s"'<>)\]]+\.(?:png|jpe?g|webp|gif)(?:\?[^\s"'<>)\]]*)?/gi) ?? []
+      return [...new Set(matches)].slice(0, 8)
+    })
+    const bindPreview = (container: HTMLDivElement) => {
+      for (const img of container.querySelectorAll("img")) {
+        img.onclick = () => {
+          const src = img.getAttribute("src")
+          if (!src) return
+          dialog.show(() => (
+            <div
+              class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6 cursor-zoom-out"
+              onClick={() => dialog.close()}
+            >
+              <img src={src} alt={query() || "Image result"} class="max-h-[90vh] max-w-[90vw] rounded-xl object-contain" />
+            </div>
+          ))
+        }
+      }
+    }
+
+    return (
+      <div class="flex flex-col gap-2 py-1">
+        <Show
+          when={urls().length > 0}
+          fallback={
+            <Show when={props.status === "running" || props.status === "pending"}>
+              <div class="text-12-regular text-text-weak">Searching images{query() ? `: ${query()}` : "..."}</div>
+            </Show>
+          }
+        >
+          <div
+            class="grid grid-cols-2 sm:grid-cols-4 gap-2"
+            ref={(el) => {
+              createEffect(() => {
+                urls()
+                queueMicrotask(() => bindPreview(el))
+              })
+            }}
+          >
+            <For each={urls()}>
+              {(src) => (
+                <div class="overflow-hidden rounded-lg border border-border-weak-base bg-surface-raised-base">
+                  <img
+                    src={src}
+                    alt={query() || "Image result"}
+                    class="h-32 w-full cursor-zoom-in object-cover block"
+                    loading="lazy"
+                  />
+                </div>
+              )}
+            </For>
+          </div>
+        </Show>
+        <Show when={query()}>
+          {(q) => <div class="text-12-regular text-text-weak">{q()}</div>}
+        </Show>
+      </div>
+    )
+  },
+})
+
+ToolRegistry.register({
+  name: "generate_video",
+  render(props) {
+    const inp = createMemo(() => parseLooseRecord(props.input))
+    const prompt = createMemo(() => pickString(inp(), "prompt", "description") ?? "")
+    const videoUrl = createMemo(() => {
+      const raw = typeof props.output === "string" ? props.output : JSON.stringify(props.output ?? "")
+      const m = raw.match(/https?:\/\/[^\s"'<>)\]]+\.(?:mp4|webm|mov)(?:\?[^\s"'<>)\]]*)?/i)
+      return m?.[0]
+    })
+
+    return (
+      <div class="flex flex-col gap-2 py-1">
+        <Show
+          when={videoUrl()}
+          fallback={
+            <div class="text-12-regular text-text-weak">
+              {props.status === "running" || props.status === "pending"
+                ? `Generating video${prompt() ? `: ${prompt()}` : "..."}`
+                : props.output || "Video generation submitted"}
+            </div>
+          }
+        >
+          {(src) => (
+            <video
+              src={src()}
+              controls
+              class="max-h-[420px] max-w-full rounded-lg border border-border-weak-base bg-black"
+            />
+          )}
+        </Show>
+        <Show when={prompt()}>
+          {(p) => <div class="text-12-regular text-text-weak">{p()}</div>}
+        </Show>
+      </div>
+    )
+  },
+})

@@ -231,6 +231,16 @@ export function SessionUIProvider(
     session_diff: {},
   }))
 
+  const sendPrompt = (text: string) => {
+    const sessionID = params.id
+    const trimmed = text.trim()
+    if (!sessionID || !trimmed) return
+    void data.session.prompt({
+      sessionID,
+      text: trimmed,
+    })
+  }
+
   return (
     <LocalProvider>
       <DataProvider
@@ -245,6 +255,7 @@ export function SessionUIProvider(
         turnDiff={turnDiff()}
         onNavigateToSession={navigateToSession}
         onSessionHref={href}
+        onSendPrompt={sendPrompt}
       >
         <MarkdownProvider
           readImage={readImage()}
