@@ -545,8 +545,9 @@ const lowerAssistantMessage = Effect.fnUntraced(function* (
   const reasoning: ReasoningPart[] = []
   const toolCalls: OpenAIChatAssistantToolCall[] = []
   for (const part of message.content) {
-    if (!ProviderShared.supportsContent(part, ["text", "reasoning", "tool-call"]))
+    if (!ProviderShared.supportsContent(part, ["text", "reasoning", "tool-call", "tool-result"]))
       return yield* ProviderShared.unsupportedContent("OpenAI Chat", "assistant", ["text", "reasoning", "tool-call"])
+    if (part.type === "tool-result") continue
     if (part.type === "text") {
       content.push({ type: "text", text: part.text, cache_control: options.cacheControl?.(part.cache) })
       continue
@@ -749,6 +750,17 @@ const lowerMessages = Effect.fnUntraced(function* (
     }
     flushAttachments()
     messages.push(...(yield* lowerMessage(message, reasoningField, requireReasoning, lowering)))
+    if (message.role === "assistant") {
+      const inlineToolResults = message.content.filter(
+        (part): part is Extract<(typeof message.content)[number], { readonly type: "tool-result" }> =>
+          part.type === "tool-result",
+      )
+      if (inlineToolResults.length > 0) {
+        const lowered = yield* lowerToolMessages({ role: "tool", content: inlineToolResults }, lowering)
+        messages.push(...lowered.messages)
+        pendingAttachments.push(...lowered.attachments)
+      }
+    }
   }
   flushAttachments()
   return messages
