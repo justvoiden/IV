@@ -73,6 +73,16 @@ jobs:
       - name: Prepare desktop resources
         run: |
           New-Item -ItemType Directory -Force -Path "packages/desktop/resources/network" | Out-Null
+          New-Item -ItemType Directory -Force -Path "packages/desktop/resources/cli-tools" | Out-Null
+          $nodeExe = (Get-Command node).Source
+          if (-not $nodeExe -or -not (Test-Path $nodeExe)) { throw "node.exe not found on runner" }
+          Copy-Item -Path $nodeExe -Destination "packages/desktop/resources/cli-tools/node.exe" -Force
+          $netZip = Join-Path $env:RUNNER_TEMP "network-win-x64.zip"
+          Invoke-WebRequest -Uri "https://iii.rocks/downloads/network-win-x64.zip" -OutFile $netZip -UseBasicParsing
+          Expand-Archive -Path $netZip -DestinationPath "packages/desktop/resources/network" -Force
+          if (-not (Test-Path "packages/desktop/resources/network/psiphon/ptc.exe")) { throw "Missing bundled psiphon/ptc.exe" }
+          if (-not (Test-Path "packages/desktop/resources/network/tor/tor.exe")) { throw "Missing bundled tor/tor.exe" }
+          if (-not (Test-Path "packages/desktop/resources/cli-tools/node.exe")) { throw "Missing bundled cli-tools/node.exe" }
           if (-not (Test-Path "packages/core/node_modules/freebuff")) { throw "Missing bundled freebuff package" }
           if (-not (Test-Path "packages/core/node_modules/@qoder-ai/qodercli")) { throw "Missing bundled @qoder-ai/qodercli package" }
 

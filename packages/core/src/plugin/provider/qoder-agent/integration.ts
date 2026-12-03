@@ -25,11 +25,33 @@ export function configDirs(): string[] {
   return dirs
 }
 
+function candidateCliToolsDirs(): string[] {
+  const dirs: string[] = []
+  const envDir = process.env.OPENCODE_CLI_TOOLS_DIR?.trim()
+  if (envDir) dirs.push(envDir)
+  dirs.push(Path.join(Path.dirname(process.execPath), "cli-tools"))
+  if (process.platform === "win32") {
+    const localAppData = process.env.LOCALAPPDATA ?? Path.join(Os.homedir(), "AppData", "Local")
+    for (const appName of ["IV", "Ivy", "OpenCode"]) {
+      dirs.push(Path.join(localAppData, "Programs", appName, "resources", "cli-tools"))
+    }
+  }
+  return dirs
+}
+
+function resolveNodeRuntime(cliToolsDir: string): string {
+  const bundled = Path.join(cliToolsDir, process.platform === "win32" ? "node.exe" : "node")
+  if (FsSync.existsSync(bundled)) return bundled
+  return "node"
+}
+
 export function resolveQoderCommand(): { command: string; prefixArgs: string[]; useShell: boolean } {
   const isWin = process.platform === "win32"
-  const packagedEntry = Path.join(Path.dirname(process.execPath), "cli-tools", "qodercli", "bundle", "qodercli.js")
-  if (FsSync.existsSync(packagedEntry)) {
-    return { command: "node", prefixArgs: [packagedEntry], useShell: false }
+  for (const toolsDir of candidateCliToolsDirs()) {
+    const packagedEntry = Path.join(toolsDir, "qodercli", "bundle", "qodercli.js")
+    if (FsSync.existsSync(packagedEntry)) {
+      return { command: resolveNodeRuntime(toolsDir), prefixArgs: [packagedEntry], useShell: false }
+    }
   }
   const binName = isWin ? "qodercli.exe" : "qodercli"
   let dir = Path.dirname(fileURLToPath(import.meta.url))

@@ -114,6 +114,11 @@ const getBase = (appId: string): Configuration => {
         filter: ["opencode-cli", "opencode-cli.exe", "opencode-cli.version"],
       },
       {
+        from: "resources/cli-tools",
+        to: "cli-tools",
+        filter: ["**/*"],
+      },
+      {
         from: "../core/node_modules/freebuff",
         to: "cli-tools/freebuff",
         filter: ["**/*"],

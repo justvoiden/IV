@@ -87,6 +87,11 @@ const resolveBundledCli = Effect.fn("DesktopCli.resolveBundled")(function* (isol
     ? path.join(process.resourcesPath, executableName())
     : path.join(paths.developmentResourcesRoot, isolated ? developmentExecutableName() : executableName())
 
+  if (app.isPackaged) {
+    process.env.OPENCODE_CLI_TOOLS_DIR = path.join(process.resourcesPath, "cli-tools")
+    process.env.OPENCODE_NETWORK_RESOURCES = path.join(process.resourcesPath, "network")
+  }
+
   yield* Effect.logInfo("v2 CLI executable resolved", { bundled, packaged: app.isPackaged })
   const version = yield* bundledVersion(bundled)
   const binary = app.isPackaged || isolated ? yield* installCli(bundled, version) : bundled
